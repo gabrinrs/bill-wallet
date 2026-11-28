@@ -1682,6 +1682,13 @@ function DettaglioContratto({ contratto, bollette, onBack, onAggiungiBolletta, o
 // FORM CONTRATTO
 // ============================================================
 
+const SCORCIATOIE_CONTRATTO = [
+  { label: 'Bollo auto', categoria: 'pagopa', fornitore: 'Bollo auto', frequenza: 'annuale' },
+  { label: 'RC auto', categoria: 'assicurazione', note: 'RC auto', frequenza: 'annuale' },
+  { label: 'TARI', categoria: 'pagopa', fornitore: 'TARI', frequenza: 'annuale' },
+  { label: 'IMU', categoria: 'f24', fornitore: 'IMU', frequenza: 'semestrale' },
+]
+
 function FormContratto({ onSave, onBack, session, onRefresh, onGoHome, abitazioni, initialForm }) {
   // initialForm presente = arrivo da "Crea nuovo contratto" della schermata Bollette Orfane (Caso 2)
   // Salto direttamente allo Step 2 (Dettagli) con i campi pre-compilati dai dati estratti dal PDF
@@ -1707,6 +1714,18 @@ function FormContratto({ onSave, onBack, session, onRefresh, onGoHome, abitazion
     ...(initialForm || {}),
   })
   const update = (f, v) => setForm(p => ({ ...p, [f]: v }))
+
+  // 28 nov 2026 — scorciatoie "Scadenze auto e casa": precompilano categoria, nome e frequenza.
+  // RC auto non ha nome fisso: si passa dalla lista compagnie (serve a "Paga" e al riconoscimento email).
+  const [daScorciatoia, setDaScorciatoia] = useState(false)
+  const usaScorciatoia = (s) => {
+    setForm(p => ({ ...p, categoria: s.categoria, fornitore: s.fornitore || '', note: s.note || '', ricorrente: true, frequenza: s.frequenza }))
+    setCustomMode(!!s.fornitore)
+    setCustomText(s.fornitore || '')
+    setDaScorciatoia(true)
+    setStep(s.fornitore ? 2 : 1)
+    if (window.posthog) window.posthog.capture('scorciatoia_contratto', { tipo: s.label })
+  }
 
   const handleSave = async () => {
     setSaving(true)
@@ -1925,12 +1944,28 @@ function FormContratto({ onSave, onBack, session, onRefresh, onGoHome, abitazion
           </button>
         </Card>
 
+        <div>
+          <p className="text-gray-500 mb-2">Scadenze auto e casa</p>
+          <div className="flex flex-wrap gap-2">
+            {SCORCIATOIE_CONTRATTO.map(s => (
+              <button key={s.label} type="button" onClick={() => usaScorciatoia(s)}
+                className="py-2 px-4 rounded-full text-sm font-medium border border-bolly-200 bg-white text-bolly-700 hover:bg-bolly-50">
+                {s.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <p className="text-gray-500">Oppure seleziona la categoria</p>
         <div className="grid grid-cols-2 gap-3">
           {CATEGORIE.map(cat => {
             const Icon = IconMap[cat.icon] || Package
             return (
-              <Card key={cat.id} className="p-4 text-center" onClick={() => { update('categoria', cat.id); setCustomMode(cat.freeText || false); setCustomText(''); setStep(1) }}>
+              <Card key={cat.id} className="p-4 text-center" onClick={() => {
+                // se prima aveva toccato una scorciatoia e poi è tornato indietro, ripulisco quello che aveva precompilato
+                if (daScorciatoia) { setForm(p => ({ ...p, note: '', ricorrente: false, frequenza: 'mensile' })); setDaScorciatoia(false) }
+                update('categoria', cat.id); setCustomMode(cat.freeText || false); setCustomText(''); setStep(1)
+              }}>
                 <div className="flex flex-col items-center gap-2">
                   <div className="w-12 h-12 rounded-xl flex items-center justify-center" style={{ backgroundColor: cat.color + '18' }}>
                     <Icon size={24} style={{ color: cat.color }} />

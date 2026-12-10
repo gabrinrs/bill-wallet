@@ -61,6 +61,95 @@ async function preparaAttesaBollettaNuova(userId) {
   }
 }
 
+// Lettura di una foto di bolletta: la usano "Nuova bolletta" e il primo accesso.
+async function leggiFotoBolletta(file) {
+  const compressedBase64 = await new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = (ev) => {
+      const img = new Image()
+      img.onload = () => {
+        const canvas = document.createElement('canvas')
+        const MAX_SIZE = 1024
+        let w = img.width, h = img.height
+        if (w > h && w > MAX_SIZE) { h = h * MAX_SIZE / w; w = MAX_SIZE }
+        else if (h > MAX_SIZE) { w = w * MAX_SIZE / h; h = MAX_SIZE }
+        canvas.width = w
+        canvas.height = h
+        const ctx = canvas.getContext('2d')
+        ctx.drawImage(img, 0, 0, w, h)
+        resolve(canvas.toDataURL('image/jpeg', 0.8))
+      }
+      img.onerror = reject
+      img.src = ev.target.result
+    }
+    reader.onerror = reject
+    reader.readAsDataURL(file)
+  })
+
+  // Chiama Edge Function OCR
+  const { data: { session: authSession } } = await supabase.auth.getSession()
+  const res = await fetch('https://iimzetvymamadclfblgy.supabase.co/functions/v1/ocr-bolletta', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${authSession?.access_token}`,
+    },
+    body: JSON.stringify({ image_base64: compressedBase64 }),
+  })
+  const result = await res.json()
+  if (!res.ok) throw new Error(result.error || 'Errore nella scansione')
+  if (!result.importo_euro) throw new Error('Non ho trovato l\'importo nella bolletta')
+  return result
+}
+
+function bollettaDaScansione(result, contrattoId) {
+  const bolletta = {
+    contratto_id: contrattoId,
+    importo: result.importo_euro,
+    scadenza: result.data_scadenza,
+    emissione: result.data_emissione || null,
+    periodo: result.periodo ? result.periodo + '-01' : null,
+    periodo_fine: result.periodo_fine ? result.periodo_fine + '-01' : null,
+    stato_elaborazione: 'ok',
+    fonte: 'scan',
+    consumo: result.consumo || null,
+    unita_misura: result.unita_misura || null,
+    costo_energia: result.costo_energia || null,
+  }
+  // RID con scadenza passata → già pagata
+  if (result.metodo_pagamento === 'rid' && result.data_scadenza && new Date(result.data_scadenza) < new Date()) {
+    bolletta.pagata = true
+  }
+  return bolletta
+}
+
+// Primo accesso (10 dic 2026): prima bolletta da PDF o foto, sul contratto appena creato.
+// Ritorna importo e scadenza letti, oppure null se il PDF è partito ma la bolletta non si vede ancora.
+async function caricaPrimaBolletta(file, contrattoId, userId) {
+  if (file.type !== 'application/pdf') {
+    const result = await leggiFotoBolletta(file)
+    const bolletta = await createBolletta(bollettaDaScansione(result, Number(contrattoId)))
+    track('bolletta_scan', { fornitore: result.fornitore, dove: 'onboarding' })
+    return { importo: bolletta.importo, scadenza: bolletta.scadenza }
+  }
+  const timestamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 15)
+  const filePath = `${userId}/${timestamp}.pdf`
+  const { error: storageError } = await supabase.storage
+    .from('bollette-pdf')
+    .upload(filePath, file, { contentType: 'application/pdf' })
+  if (storageError) throw new Error('Errore nel caricamento del file: ' + storageError.message)
+
+  const pdfUrl = `https://iimzetvymamadclfblgy.supabase.co/storage/v1/object/public/bollette-pdf/${filePath}`
+  const attendiBollettaNuova = await preparaAttesaBollettaNuova(userId)
+  const { error: invioError } = await supabase.functions.invoke('invia-pdf-make', { body: { pdf_url: pdfUrl, contratto_id: Number(contrattoId) } })
+  if (invioError) throw new Error('Errore nell\'invio al sistema di elaborazione')
+  if (!(await attendiBollettaNuova())) return null
+  track('pdf_upload', { fonte: 'onboarding' })
+  const { data } = await supabase.from('bollette').select('importo, scadenza')
+    .eq('contratto_id', contrattoId).eq('stato_elaborazione', 'ok').order('id', { ascending: false }).limit(1)
+  return data?.[0] || null
+}
+
 const IconMap = { Zap, Flame, Droplets, Phone, Wifi, Shield, Package, Tv, Repeat, CreditCard, Landmark, ShoppingCart, Car, Gamepad2, Heart, Home, Shirt, UtensilsCrossed, MoreHorizontal }
 
 const ICONE_ABITAZIONE = [
@@ -2268,43 +2357,7 @@ function FormBolletta({ contratti, contrattoId, onSave, onBack, session, onRefre
     setScanning(true)
     setScanError('')
     try {
-      // Comprimi immagine
-      const compressedBase64 = await new Promise((resolve, reject) => {
-        const reader = new FileReader()
-        reader.onload = (ev) => {
-          const img = new Image()
-          img.onload = () => {
-            const canvas = document.createElement('canvas')
-            const MAX_SIZE = 1024
-            let w = img.width, h = img.height
-            if (w > h && w > MAX_SIZE) { h = h * MAX_SIZE / w; w = MAX_SIZE }
-            else if (h > MAX_SIZE) { w = w * MAX_SIZE / h; h = MAX_SIZE }
-            canvas.width = w
-            canvas.height = h
-            const ctx = canvas.getContext('2d')
-            ctx.drawImage(img, 0, 0, w, h)
-            resolve(canvas.toDataURL('image/jpeg', 0.8))
-          }
-          img.onerror = reject
-          img.src = ev.target.result
-        }
-        reader.onerror = reject
-        reader.readAsDataURL(file)
-      })
-
-      // Chiama Edge Function OCR
-      const { data: { session: authSession } } = await supabase.auth.getSession()
-      const res = await fetch('https://iimzetvymamadclfblgy.supabase.co/functions/v1/ocr-bolletta', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${authSession?.access_token}`,
-        },
-        body: JSON.stringify({ image_base64: compressedBase64 }),
-      })
-      const result = await res.json()
-      if (!res.ok) throw new Error(result.error || 'Errore nella scansione')
-      if (!result.importo_euro) throw new Error('Non ho trovato l\'importo nella bolletta')
+      const result = await leggiFotoBolletta(file)
 
       // Se arriviamo dal dettaglio di un contratto, lo usiamo direttamente
       // e saltiamo la ricerca/creazione per fornitore
@@ -2329,24 +2382,7 @@ function FormBolletta({ contratti, contrattoId, onSave, onBack, session, onRefre
       }
 
       // Crea bolletta
-      const bollettaData = {
-        contratto_id: contrattoIdToUse,
-        importo: result.importo_euro,
-        scadenza: result.data_scadenza,
-        emissione: result.data_emissione || null,
-        periodo: result.periodo ? result.periodo + '-01' : null,
-        periodo_fine: result.periodo_fine ? result.periodo_fine + '-01' : null,
-        stato_elaborazione: 'ok',
-        fonte: 'scan',
-        consumo: result.consumo || null,
-        unita_misura: result.unita_misura || null,
-        costo_energia: result.costo_energia || null,
-      }
-      // RID con scadenza passata → già pagata
-      if (result.metodo_pagamento === 'rid' && result.data_scadenza && new Date(result.data_scadenza) < new Date()) {
-        bollettaData.pagata = true
-      }
-      await createBolletta(bollettaData)
+      await createBolletta(bollettaDaScansione(result, contrattoIdToUse))
 
       setScanSuccess(true)
       if (window.posthog) window.posthog.capture('bolletta_scan', { fornitore: result.fornitore })
@@ -8289,6 +8325,7 @@ export default function App() {
         onCreateBolletta={async (form) => {
           await createBolletta(form)
         }}
+        onCaricaBolletta={(file, contrattoId) => caricaPrimaBolletta(file, contrattoId, session.user.id)}
       />
     </>
   )

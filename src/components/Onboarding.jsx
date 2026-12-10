@@ -1,9 +1,10 @@
 // Onboarding.jsx — Welcome screens + guida primo contratto/bolletta per nuovi utenti Bolly
 
 import { useState, useRef, useEffect } from 'react'
-import { Bell, Mail, ChevronRight, ChevronLeft, Sparkles, Check, Package, PenLine, HelpCircle } from 'lucide-react'
+import { Bell, ChevronLeft, Sparkles, Check, Package, PenLine, HelpCircle, Upload, Loader2 } from 'lucide-react'
 import { subscribeToPush } from '../lib/pushNotifications'
 import { track } from '../lib/analytics'
+import { formatEuro, formatData } from '../lib/helpers'
 import { CATEGORIE, FORNITORI } from '../lib/categorie'
 import { Zap, Flame, Droplets, Phone, Wifi, Shield, Tv, Repeat, CreditCard, Landmark } from 'lucide-react'
 
@@ -18,9 +19,8 @@ function Tooltip({ text }) {
   )
 }
 
-export default function Onboarding({ emailDedicata, userId, onComplete, onCreateContratto, onCreateBolletta }) {
+export default function Onboarding({ emailDedicata, userId, onComplete, onCreateContratto, onCreateBolletta, onCaricaBolletta }) {
   const [phase, setPhase] = useState('slides') // 'slides' | 'contratto' | 'bolletta' | 'done'
-  const [step, setStep] = useState(0)
   const [pushLoading, setPushLoading] = useState(false)
   const [pushResult, setPushResult] = useState(null)
 
@@ -43,13 +43,18 @@ export default function Onboarding({ emailDedicata, userId, onComplete, onCreate
   const [savingBolletta, setSavingBolletta] = useState(false)
   // 17 nov 2026: chi non ha la bolletta sotto mano può finire senza inventarsi un importo
   const [senzaBolletta, setSenzaBolletta] = useState(false)
+  // 10 dic 2026: bolletta da PDF o foto. undefined = non usato, null = PDF inviato e non ancora comparso
+  const [daFile, setDaFile] = useState(undefined)
+  const [caricando, setCaricando] = useState(false)
+  const [erroreFile, setErroreFile] = useState('')
+  const fileRef = useRef(null)
 
   const updateContratto = (f, v) => setContrattoForm(p => ({ ...p, [f]: v }))
   const updateBolletta = (f, v) => setBollettaForm(p => ({ ...p, [f]: v }))
 
   // PostHog (6 nov 2026): un evento per ogni schermata del primo avvio, per vedere dove ci si ferma
   const nomePasso = phase === 'slides'
-    ? `slide_${step + 1}`
+    ? 'benvenuto'
     : phase === 'contratto'
       ? (['contratto_categoria', 'contratto_fornitore', 'contratto_dettagli'][contrattoStep] || `contratto_${contrattoStep}`)
       : phase
@@ -61,11 +66,6 @@ export default function Onboarding({ emailDedicata, userId, onComplete, onCreate
     setPushResult(success ? 'ok' : 'denied')
     if (!success) track('push_rifiutate', { dove: 'onboarding', motivo: 'telefono' })
     setPushLoading(false)
-  }
-
-  const handleSkipPush = () => {
-    track('push_rifiutate', { dove: 'onboarding', motivo: 'non_ora' })
-    setPushResult('denied')
   }
 
   const handleFinish = () => {
@@ -100,6 +100,22 @@ export default function Onboarding({ emailDedicata, userId, onComplete, onCreate
     setPhase('done')
   }
 
+  const handleFile = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setCaricando(true)
+    setErroreFile('')
+    try {
+      setDaFile(await onCaricaBolletta(file, newContrattoId))
+      setPhase('done')
+    } catch (err) {
+      console.error(err)
+      setErroreFile('Non siamo riusciti a leggere il file. Riprova, oppure scrivi i dati qui sotto.')
+    }
+    setCaricando(false)
+  }
+
   const handleSaveBolletta = async () => {
     setSavingBolletta(true)
     try {
@@ -118,112 +134,30 @@ export default function Onboarding({ emailDedicata, userId, onComplete, onCreate
   }
 
   // ========================
-  // PHASE: SLIDES (le 3 originali)
+  // PHASE: BENVENUTO (schermata unica, 10 dic 2026: prima erano 3 slide)
   // ========================
   if (phase === 'slides') {
-    const slides = [
-      <div key="welcome" className="flex flex-col items-center text-center px-8">
-        <div className="w-20 h-20 rounded-2xl flex items-center justify-center mb-6 shadow-lg"
-             style={{ background: 'linear-gradient(145deg, #00897B, #00695C)' }}>
-          <span className="text-white font-pacifico"
-                style={{ fontSize: '38px', transform: 'translateX(-3px)', display: 'block', lineHeight: 1 }}>B</span>
-        </div>
-        <h1 className="text-2xl font-bold text-gray-900 mb-3">Benvenuto su Bolly!</h1>
-        <p className="text-gray-500 leading-relaxed">
-          Bolly tiene traccia dei tuoi contratti e bollette in un unico posto.
-          <br /><br />
-          Aggiungi i tuoi contratti, ricevi le bollette e non dimenticare più nessuna scadenza.
-        </p>
-      </div>,
-
-      <div key="email" className="flex flex-col items-center text-center px-8">
-        <div className="w-16 h-16 rounded-2xl flex items-center justify-center mb-6 bg-bolly-50">
-          <Mail size={32} className="text-bolly-500" />
-        </div>
-        <h2 className="text-xl font-bold text-gray-900 mb-3">La tua email Bolly</h2>
-        <p className="text-gray-500 leading-relaxed mb-5">
-          Abbiamo creato un indirizzo email solo per te. Aggiungilo come destinatario delle bollette
-          digitali dei tuoi fornitori.
-        </p>
-        {emailDedicata && (
-          <div className="w-full bg-bolly-50 border border-bolly-100 rounded-xl p-4">
-            <p className="text-xs text-gray-400 mb-1">Il tuo indirizzo Bolly</p>
-            <p className="text-bolly-700 font-mono text-sm font-medium break-all">{emailDedicata}</p>
-            <p className="text-xs text-gray-400 mt-2">Lo trovi sempre nella sezione Profilo</p>
-          </div>
-        )}
-      </div>,
-
-      <div key="notifications" className="flex flex-col items-center text-center px-8">
-        <div className="w-16 h-16 rounded-2xl flex items-center justify-center mb-6 bg-bolly-50">
-          <Bell size={32} className="text-bolly-500" />
-        </div>
-        <h2 className="text-xl font-bold text-gray-900 mb-3">Non perderti le scadenze</h2>
-        <p className="text-gray-500 leading-relaxed mb-6">
-          Attiva le notifiche per ricevere un promemoria quando arrivano bollette e prima di ogni scadenza.
-        </p>
-
-        {pushResult === null && (
-          <>
-            <button onClick={handleActivatePush} disabled={pushLoading}
-              className="w-full py-3.5 rounded-xl font-semibold text-white shadow-sm transition-all active:scale-[0.98]"
-              style={{ background: 'linear-gradient(145deg, #00897B, #00695C)' }}>
-              {pushLoading ? (
-                <span className="flex items-center justify-center gap-2">
-                  <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  Attivazione...
-                </span>
-              ) : (
-                <span className="flex items-center justify-center gap-2"><Bell size={18} />Attiva le notifiche</span>
-              )}
-            </button>
-            <button onClick={handleSkipPush} className="w-full mt-3 py-2 text-gray-400 text-sm font-medium">Non ora, grazie</button>
-          </>
-        )}
-        {pushResult === 'ok' && (
-          <div className="w-full bg-green-50 border border-green-200 rounded-xl p-4 text-green-700 font-medium">
-            <span className="flex items-center justify-center gap-2"><Sparkles size={18} />Notifiche attivate!</span>
-          </div>
-        )}
-        {pushResult === 'denied' && (
-          <div className="w-full bg-amber-50 border border-amber-200 rounded-xl p-4 text-amber-700 text-sm">
-            Nessun problema. Potrai attivare le notifiche in seguito dalle impostazioni del browser.
-          </div>
-        )}
-      </div>
-    ]
-
-    const isLastSlide = step === slides.length - 1
-    const canProceed = isLastSlide && pushResult !== null
-
     return (
       <div className="min-h-screen bg-gray-50 flex flex-col">
-        <div className="flex justify-end px-6 pt-4">
-          <button onClick={handleSalta} className="text-gray-400 text-sm font-medium px-3 py-1">Salta</button>
+        <div className="flex-1 flex flex-col items-center justify-center text-center px-8">
+          <div className="w-20 h-20 rounded-2xl flex items-center justify-center mb-6 shadow-lg"
+               style={{ background: 'linear-gradient(145deg, #00897B, #00695C)' }}>
+            <span className="text-white font-pacifico" aria-hidden="true"
+                  style={{ fontSize: '38px', transform: 'translateX(-3px)', display: 'block', lineHeight: 1 }}>B</span>
+          </div>
+          <h1 className="text-2xl font-bold text-gray-900 mb-3">Il RID paga.<br />Bolly controlla.</h1>
+          <p className="text-gray-500 leading-relaxed max-w-sm">
+            Carica le tue bollette: le mettiamo in ordine e ti avvisiamo se una supera di almeno
+            il 30% la media delle ultime tre.
+          </p>
         </div>
 
-        <div className="flex-1 flex items-center justify-center">{slides[step]}</div>
-
         <div className="px-8 pb-10 pt-4">
-          <div className="flex items-center justify-center gap-2 mb-6">
-            {[...slides, 'contratto', 'bolletta'].map((_, i) => (
-              <div key={i} className={`h-2 rounded-full transition-all duration-300 ${i === step ? 'w-8 bg-bolly-500' : 'w-2 bg-gray-200'}`} />
-            ))}
-          </div>
-
-          {isLastSlide ? (
-            <button onClick={() => setPhase('contratto')} disabled={!canProceed}
-              className={`w-full py-3.5 rounded-xl font-semibold text-white shadow-sm transition-all active:scale-[0.98] flex items-center justify-center gap-2 ${!canProceed ? 'opacity-40' : ''}`}
-              style={{ background: 'linear-gradient(145deg, #00897B, #00695C)' }}>
-              Avanti <ChevronRight size={18} />
-            </button>
-          ) : (
-            <button onClick={() => setStep(s => s + 1)}
-              className="w-full py-3.5 rounded-xl font-semibold text-white shadow-sm transition-all active:scale-[0.98] flex items-center justify-center gap-2"
-              style={{ background: 'linear-gradient(145deg, #00897B, #00695C)' }}>
-              Avanti <ChevronRight size={18} />
-            </button>
-          )}
+          <button onClick={() => setPhase('contratto')}
+            className="w-full py-3.5 rounded-xl font-semibold text-white shadow-sm transition-all active:scale-[0.98]"
+            style={{ background: 'linear-gradient(145deg, #00897B, #00695C)' }}>
+            Iniziamo
+          </button>
         </div>
       </div>
     )
@@ -233,8 +167,8 @@ export default function Onboarding({ emailDedicata, userId, onComplete, onCreate
   // PHASE: CONTRATTO GUIDATO
   // ========================
   if (phase === 'contratto') {
-    const totalDots = 5 // 3 slides + contratto + bolletta
-    const currentDot = 3
+    const totalDots = 3 // benvenuto + contratto + bolletta
+    const currentDot = 1
 
     // Step 0: Categoria
     if (contrattoStep === 0) {
@@ -448,8 +382,8 @@ export default function Onboarding({ emailDedicata, userId, onComplete, onCreate
 
         <div className="px-8 pb-10 pt-4">
           <div className="flex items-center justify-center gap-2">
-            {Array.from({ length: 5 }).map((_, i) => (
-              <div key={i} className={`h-2 rounded-full transition-all duration-300 ${i === 3 ? 'w-8 bg-bolly-500' : 'w-2 bg-gray-200'}`} />
+            {Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} className={`h-2 rounded-full transition-all duration-300 ${i === 1 ? 'w-8 bg-bolly-500' : 'w-2 bg-gray-200'}`} />
             ))}
           </div>
         </div>
@@ -475,10 +409,30 @@ export default function Onboarding({ emailDedicata, userId, onComplete, onCreate
             <p className="text-sm text-gray-500">Ora aggiungiamo la prima bolletta</p>
           </div>
 
-          <button onClick={handleBollettaDopo}
-            className="w-full py-3 mb-4 border border-bolly-300 text-bolly-600 font-medium rounded-xl bg-white active:scale-[0.98] transition-transform">
+          {onCaricaBolletta && (
+            <div className="mb-3">
+              <input ref={fileRef} type="file" accept="application/pdf,image/*" onChange={handleFile} className="hidden" />
+              <button onClick={() => fileRef.current?.click()} disabled={caricando}
+                className="w-full py-3.5 bg-bolly-500 text-white font-semibold rounded-xl flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-60">
+                {caricando
+                  ? <><Loader2 size={18} className="animate-spin" aria-hidden="true" />Sto leggendo la bolletta...</>
+                  : <><Upload size={18} aria-hidden="true" />Carica PDF o foto</>}
+              </button>
+              <p className="text-xs text-gray-500 text-center mt-2" role="status">
+                {caricando ? 'Può volerci qualche secondo.' : 'Importo e scadenza li leggiamo noi.'}
+              </p>
+              {erroreFile && (
+                <p role="alert" className="mt-2 p-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700">{erroreFile}</p>
+              )}
+            </div>
+          )}
+
+          <button onClick={handleBollettaDopo} disabled={caricando}
+            className="w-full py-3 mb-5 border border-bolly-300 text-bolly-600 font-medium rounded-xl bg-white active:scale-[0.98] transition-transform disabled:opacity-40">
             Non ce l'ho sotto mano, la aggiungo dopo
           </button>
+
+          {onCaricaBolletta && <p className="text-sm font-medium text-gray-700 text-center mb-3">Oppure scrivila a mano</p>}
 
           <Tooltip text="Inserisci i dati dell'ultima bolletta che hai ricevuto per questo contratto. Così Bolly saprà quando scade il prossimo pagamento." />
 
@@ -528,8 +482,8 @@ export default function Onboarding({ emailDedicata, userId, onComplete, onCreate
 
         <div className="px-8 pb-10 pt-4">
           <div className="flex items-center justify-center gap-2">
-            {Array.from({ length: 5 }).map((_, i) => (
-              <div key={i} className={`h-2 rounded-full transition-all duration-300 ${i === 4 ? 'w-8 bg-bolly-500' : 'w-2 bg-gray-200'}`} />
+            {Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} className={`h-2 rounded-full transition-all duration-300 ${i === 2 ? 'w-8 bg-bolly-500' : 'w-2 bg-gray-200'}`} />
             ))}
           </div>
         </div>
@@ -551,13 +505,43 @@ export default function Onboarding({ emailDedicata, userId, onComplete, onCreate
           <p>Il tuo primo contratto è salvato.</p>
           <p>
             Quando arriva la bolletta, caricala con il pulsante <strong>+ Aggiungi</strong> in basso (PDF o foto: i dati li leggiamo noi)
-            {emailDedicata ? <> oppure girala a <strong className="text-bolly-600 break-all">{emailDedicata}</strong></> : null}.
+            {emailDedicata ? <> oppure girala a <strong className="inline-block max-w-full text-bolly-600 break-all">{emailDedicata}</strong></> : null}.
             Da lì Bolly ti avviserà prima della scadenza.
           </p>
         </div>
+      ) : daFile === null ? (
+        <div className="text-gray-500 text-center leading-relaxed mb-8 space-y-3">
+          <p>Il tuo primo contratto è salvato.</p>
+          <p>Il PDF è arrivato ma la bolletta non è ancora comparsa: controlla tra poco in <strong>Bollette</strong>.</p>
+        </div>
       ) : (
-        <p className="text-gray-500 text-center leading-relaxed mb-8">
-          Il tuo primo contratto e la tua prima bolletta sono stati salvati. Bolly ti avviserà prima di ogni scadenza.
+        <div className="text-gray-500 text-center leading-relaxed mb-8 space-y-3">
+          {daFile && (
+            <p>
+              Abbiamo letto la tua bolletta: <strong className="text-gray-900">{formatEuro(daFile.importo)}</strong>
+              {daFile.scadenza && <>, scadenza <strong className="text-gray-900">{formatData(daFile.scadenza)}</strong></>}.
+            </p>
+          )}
+          <p>Il tuo primo contratto e la tua prima bolletta sono stati salvati. Bolly ti avviserà prima di ogni scadenza.</p>
+          {emailDedicata && (
+            <p>Le prossime puoi girarle a <strong className="inline-block max-w-full text-bolly-600 break-all">{emailDedicata}</strong>: le leggiamo noi.</p>
+          )}
+        </div>
+      )}
+      {pushResult === null && (
+        <button onClick={handleActivatePush} disabled={pushLoading}
+          className="w-full py-3 mb-3 border border-bolly-300 text-bolly-600 font-semibold rounded-xl bg-white flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-40">
+          <Bell size={18} aria-hidden="true" />{pushLoading ? 'Attivazione...' : 'Attiva le notifiche'}
+        </button>
+      )}
+      {pushResult === 'ok' && (
+        <p role="status" className="w-full bg-green-50 border border-green-200 rounded-xl p-3 mb-3 text-green-700 font-medium text-center flex items-center justify-center gap-2">
+          <Sparkles size={18} aria-hidden="true" />Notifiche attivate!
+        </p>
+      )}
+      {pushResult === 'denied' && (
+        <p role="status" className="w-full bg-amber-50 border border-amber-200 rounded-xl p-3 mb-3 text-amber-700 text-sm text-center">
+          Nessun problema. Potrai attivarle in seguito dalle impostazioni del browser.
         </p>
       )}
       <button onClick={handleFinish}

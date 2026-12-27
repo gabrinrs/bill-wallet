@@ -86,6 +86,7 @@ export default function Onboarding({ emailDedicata, userId, onComplete, onCreate
       if (data.ricorrente) {
         data.importo_ricorrente = parseFloat(data.importo_ricorrente)
         if (!data.data_fine) data.data_fine = null
+        if (!data.prossimo_addebito) data.prossimo_addebito = null
       } else { delete data.importo_ricorrente; delete data.frequenza; delete data.prossimo_addebito; delete data.data_fine }
       const result = await onCreateContratto(data)
       setNewContrattoId(result?.id || result)

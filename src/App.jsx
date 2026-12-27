@@ -1824,6 +1824,7 @@ function FormContratto({ onSave, onBack, session, onRefresh, onGoHome, abitazion
       if (!data.data_fine) data.data_fine = null
       if (!data.data_inizio) data.data_inizio = null
       if (!data.abitazione_id) data.abitazione_id = null
+      if (!data.prossimo_addebito) data.prossimo_addebito = null
       if (data.ricorrente) data.importo_ricorrente = parseFloat(data.importo_ricorrente)
       else { delete data.importo_ricorrente; delete data.frequenza; delete data.prossimo_addebito; delete data.data_fine }
       await onSave(data)
@@ -2802,6 +2803,7 @@ function FormModificaContratto({ contratto, onSave, onBack, abitazioni, bollette
       if (!data.data_fine) data.data_fine = null
       if (!data.data_inizio) data.data_inizio = null
       if (!data.abitazione_id) data.abitazione_id = null
+      if (!data.prossimo_addebito) data.prossimo_addebito = null
       if (data.ricorrente) data.importo_ricorrente = parseFloat(data.importo_ricorrente)
       else { delete data.importo_ricorrente; delete data.frequenza; delete data.prossimo_addebito; delete data.data_fine }
       await onSave(data)

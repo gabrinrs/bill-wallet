@@ -19,17 +19,17 @@ function Tooltip({ text }) {
   )
 }
 
-export default function Onboarding({ emailDedicata, userId, onComplete, onCreateContratto, onCreateBolletta, onCaricaBolletta }) {
-  const [phase, setPhase] = useState('slides') // 'slides' | 'contratto' | 'bolletta' | 'done'
+export default function Onboarding({ emailDedicata, userId, onComplete, onCreateContratto, onCreateBolletta, onCaricaBolletta, daGioco }) {
+  const [phase, setPhase] = useState(daGioco ? 'contratto' : 'slides') // 'slides' | 'contratto' | 'bolletta' | 'done'
   const [pushLoading, setPushLoading] = useState(false)
   const [pushResult, setPushResult] = useState(null)
 
   // Form contratto guidato
-  const [contrattoStep, setContrattoStep] = useState(0) // 0=categoria, 1=fornitore, 2=dettagli
+  const [contrattoStep, setContrattoStep] = useState(daGioco?.interesse ? 1 : 0) // 0=categoria, 1=fornitore, 2=dettagli
   const [customMode, setCustomMode] = useState(false)
   const [customText, setCustomText] = useState('')
   const [contrattoForm, setContrattoForm] = useState({
-    categoria: '', fornitore: '', intestatario: '', codice: '',
+    categoria: daGioco?.interesse || '', fornitore: '', intestatario: '', codice: '',
     metodo_ricezione: 'email', domiciliazione: false, data_inizio: '', data_fine: '', note: '',
     ricorrente: false, importo_ricorrente: '', frequenza: 'mensile', prossimo_addebito: '',
   })
@@ -180,8 +180,8 @@ export default function Onboarding({ emailDedicata, userId, onComplete, onCreate
           </div>
           <div className="flex-1 px-6 pt-2 pb-6 overflow-y-auto">
             <div className="text-center mb-6">
-              <h1 className="text-xl font-bold text-gray-900 mb-1">Aggiungiamo il tuo primo contratto!</h1>
-              <p className="text-sm text-gray-500">Ci vogliono meno di 30 secondi</p>
+              <h1 className="text-xl font-bold text-gray-900 mb-1">{daGioco?.voci.length ? 'La tua lista è salva. E la luce?' : 'Aggiungiamo il tuo primo contratto!'}</h1>
+              <p className="text-sm text-gray-500">{daGioco?.voci.length ? 'Quella la controlliamo noi: aggiungi il contratto, bastano 30 secondi.' : 'Ci vogliono meno di 30 secondi'}</p>
             </div>
             <Tooltip text="Che tipo di spesa vuoi aggiungere? Seleziona la categoria che più si avvicina al tuo contratto." />
             <div className="grid grid-cols-2 gap-3 mt-3">

@@ -36,8 +36,8 @@ function generateEmailDedicata(nome, userId) {
   return `${namePart}.${uuidPart}@mail.getbolly.app`
 }
 
-export default function Auth({ onBack }) {
-  const [isLogin, setIsLogin] = useState(true)
+export default function Auth({ onBack, gioco }) {
+  const [isLogin, setIsLogin] = useState(!gioco)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [nome, setNome] = useState('')
@@ -110,10 +110,14 @@ export default function Auth({ onBack }) {
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
-        options: { data: { nome } }
+        options: { data: gioco ? { nome, gioco } : { nome } }
       })
       if (error) {
         setError(messaggioErrore(error))
+      } else if (data.user?.identities?.length === 0) {
+        // Email già registrata e confermata: Supabase non dà errore e non manda nessuna email
+        setIsLogin(true)
+        setError('Hai già un account con questa email: scrivi la password per entrare.')
       } else {
         // Genera e salva l'email dedicata Bolly nel profilo utente
         if (data.user) {
@@ -125,7 +129,7 @@ export default function Auth({ onBack }) {
         }
         setSuccess('Registrazione completata! Ti abbiamo mandato un\'email: apri il link per confermare (se non la vedi, controlla lo spam). Se te ne arrivano più di una, usa sempre l\'ultima.')
         setDaConfermare(true)
-        if (window.posthog) window.posthog.capture('registrazione')
+        if (window.posthog) window.posthog.capture('registrazione', { da_gioco: !!gioco })
       }
     }
     setLoading(false)
@@ -158,6 +162,10 @@ export default function Auth({ onBack }) {
 
           {isForgotPassword && (
             <p className="text-sm text-gray-500 mb-4">Inserisci la tua email e ti invieremo un link per reimpostare la password.</p>
+          )}
+
+          {gioco?.voci.length > 0 && !isForgotPassword && (
+            <p className="text-sm text-gray-500 mb-4">La tua lista è pronta: la trovi nell'app appena entri.</p>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">

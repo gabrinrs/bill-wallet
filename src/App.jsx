@@ -9,6 +9,9 @@ import Auth, { arrivoDaLinkScaduto } from './components/Auth'
 import Onboarding from './components/Onboarding'
 import LandingPage from './components/LandingPage'
 import VideoSplash from './components/VideoSplash'
+import TieniOTaglia from './components/TieniOTaglia'
+import DaCancellare from './components/DaCancellare'
+import { ricordaGioco, salvaGioco } from './lib/gioco'
 import {
   Home, Plus, Bell, ChevronLeft, ChevronRight, Upload, Check,
   AlertTriangle, Zap, Flame, Droplets, Phone, Wifi, Shield, Package,
@@ -933,7 +936,7 @@ function BannerAttivaNotifiche({ session }) {
 // DASHBOARD
 // ============================================================
 
-function Dashboard({ contratti, bollette, spese, onSelectContratto, onNavigate, profile, session, onLogout, onDeleteContratto, onEditContratto, onDeleteSpesa, onEditSpesa, abitazioni, filtroAbitazione, onSetFiltroAbitazione, splits, onSplit, onViewSplit, richiesteCount, splitsRicevuti, salvadanai, versamenti, streakScadenze, contrattiNascosti = 0, onShowPaywall }) {
+function Dashboard({ onRefresh, contratti, bollette, spese, onSelectContratto, onNavigate, profile, session, onLogout, onDeleteContratto, onEditContratto, onDeleteSpesa, onEditSpesa, abitazioni, filtroAbitazione, onSetFiltroAbitazione, splits, onSplit, onViewSplit, richiesteCount, splitsRicevuti, salvadanai, versamenti, streakScadenze, contrattiNascosti = 0, onShowPaywall }) {
   const [cardSwipedId, setCardSwipedId] = useState(null)
   const [spesaSwipedId, setSpesaSwipedId] = useState(null)
   const [deletingContratto, setDeletingContratto] = useState(null)
@@ -1070,6 +1073,8 @@ function Dashboard({ contratti, bollette, spese, onSelectContratto, onNavigate, 
           </button>
         </div>
       </div>
+
+      <DaCancellare contratti={contratti} onRefresh={onRefresh} />
 
       {/* Nudge attiva notifiche push (solo se subscription assente) */}
       <BannerAttivaNotifiche session={session} />
@@ -8014,6 +8019,10 @@ export default function App() {
   const [loading, setLoading] = useState(true)
   // Arrivo da un link email scaduto → apri subito la schermata di accesso con l'avviso
   const [showAuth, setShowAuth] = useState(arrivoDaLinkScaduto)
+  // "Tieni o taglia": si apre da getbolly.app/?gioco=1, anche senza account
+  const [giocoAperto, setGiocoAperto] = useState(() => new URLSearchParams(window.location.search).get('gioco') === '1')
+  const [giocoDaSalvare, setGiocoDaSalvare] = useState(null) // lista di chi deve ancora registrarsi
+  const [daGioco, setDaGioco] = useState(null) // lista appena salvata: cambia la partenza dell'onboarding
   const [profile, setProfile] = useState(null)
   const [contratti, setContratti] = useState([])
   const [bollette, setBollette] = useState([])
@@ -8215,6 +8224,9 @@ export default function App() {
     if (!session) return
     try {
       const { data: prof } = await supabase.from('profiles').select('*').eq('id', session.user.id).single()
+      // Prima di setProfile, che fa partire l'onboarding. Se fallisce, l'app si apre lo stesso e si riprova al prossimo avvio
+      const lista = await salvaGioco(session).catch(e => { console.error('Lista del gioco non salvata:', e); return null })
+      if (lista) setDaGioco(lista)
       setProfile(prof)
       // Analytics: identifica utente
       identifyUser(session.user.id, {
@@ -8303,14 +8315,35 @@ export default function App() {
   // VideoSplash resta montato in una posizione stabile (vedi return finale) e
   // NON si rimonta quando loading passa da true a false → niente video che
   // riparte da capo / lampo bianco a metà.
+  const chiudiGioco = () => {
+    window.history.replaceState({}, '', '/')
+    setGiocoAperto(false)
+  }
+  const salvaDalGioco = async (gioco) => {
+    track('gioco_ricordami', { iscritto: !!session })
+    if (session) {
+      const lista = await salvaGioco(session, gioco)
+      if (showOnboarding) setDaGioco(lista)
+      await loadData()
+      setScreen(gioco.interesse ? 'aggiungi-contratto' : 'dashboard')
+    } else {
+      ricordaGioco(gioco)
+      setGiocoDaSalvare(gioco)
+      setShowAuth(true)
+    }
+    chiudiGioco()
+  }
+
   const renderRoot = () => {
   if (loading) return <SplashScreen />
   if (isRecovery) return <ResetPassword onDone={() => setIsRecovery(false)} />
-  if (!session && showAuth) return <Auth onBack={() => setShowAuth(false)} />
-  if (!session) return <LandingPage onGoToAuth={() => setShowAuth(true)} />
+  if (giocoAperto) return <TieniOTaglia iscritto={!!session} onChiudi={chiudiGioco} onSalva={salvaDalGioco} />
+  if (!session && showAuth) return <Auth gioco={giocoDaSalvare} onBack={() => { setShowAuth(false); setGiocoDaSalvare(null) }} />
+  if (!session) return <LandingPage onGoToAuth={() => setShowAuth(true)} onGioca={() => setGiocoAperto(true)} />
   if (showOnboarding) return (
     <>
       <Onboarding
+        daGioco={daGioco}
         emailDedicata={profile?.email_dedicata}
         userId={session.user.id}
         onComplete={async () => {
@@ -8448,7 +8481,7 @@ export default function App() {
 
   const renderScreen = () => {
     switch (screen) {
-      case 'dashboard': return <Dashboard contratti={contrattiPerDashboard} bollette={bollette} spese={spese} onSelectContratto={handleSelectContratto} onNavigate={setScreen} profile={profile} session={session} onLogout={handleLogout} onDeleteContratto={handleDeleteContratto} onEditContratto={handleEditContratto} onDeleteSpesa={handleDeleteSpesa} onEditSpesa={handleEditSpesa} abitazioni={abitazioni} filtroAbitazione={filtroAbitazione} onSetFiltroAbitazione={setFiltroAbitazione} splits={splits} onSplit={handleSplitWithGate} onViewSplit={(splitId) => { setSelectedSplitId(splitId); setScreen('dettaglio-split') }} richiesteCount={richiesteCount} splitsRicevuti={splitsRicevuti} salvadanai={salvadanai} versamenti={versamenti} streakScadenze={streakScadenze} contrattiNascosti={contrattiNascostiCount} onShowPaywall={() => setShowPaywall(true)} />
+      case 'dashboard': return <Dashboard onRefresh={loadData} contratti={contrattiPerDashboard} bollette={bollette} spese={spese} onSelectContratto={handleSelectContratto} onNavigate={setScreen} profile={profile} session={session} onLogout={handleLogout} onDeleteContratto={handleDeleteContratto} onEditContratto={handleEditContratto} onDeleteSpesa={handleDeleteSpesa} onEditSpesa={handleEditSpesa} abitazioni={abitazioni} filtroAbitazione={filtroAbitazione} onSetFiltroAbitazione={setFiltroAbitazione} splits={splits} onSplit={handleSplitWithGate} onViewSplit={(splitId) => { setSelectedSplitId(splitId); setScreen('dettaglio-split') }} richiesteCount={richiesteCount} splitsRicevuti={splitsRicevuti} salvadanai={salvadanai} versamenti={versamenti} streakScadenze={streakScadenze} contrattiNascosti={contrattiNascostiCount} onShowPaywall={() => setShowPaywall(true)} />
       case 'dettaglio': {
         const c = contratti.find(x => x.id === selectedContrattoId)
         if (!c) { setScreen('dashboard'); return null }

@@ -1,6 +1,7 @@
 {
   "redirects": [
-    { "source": "/ig", "destination": "/?utm_source=instagram&utm_medium=social", "permanent": false }
+    { "source": "/ig", "destination": "/?utm_source=instagram&utm_medium=social", "permanent": false },
+    { "source": "/gioco", "destination": "/?gioco=1", "permanent": false }
   ],
   "rewrites": [
     { "source": "/blog", "destination": "https://bolly-blog.vercel.app/blog/" },

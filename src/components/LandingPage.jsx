@@ -142,7 +142,7 @@ function StarRating({ count }) {
   )
 }
 
-export default function LandingPage({ onGoToAuth }) {
+export default function LandingPage({ onGoToAuth, onGioca }) {
   return (
     <div className="min-h-screen bg-white">
 
@@ -220,6 +220,15 @@ export default function LandingPage({ onGoToAuth }) {
                 Provalo gratis
                 <ArrowRight size={20} />
               </button>
+              <button
+                onClick={onGioca}
+                className="px-6 py-3 rounded-2xl text-base font-semibold text-white border-2 border-white/40 active:scale-[0.97] transition-transform"
+              >
+                Gioca a Tieni o taglia
+              </button>
+              <p className="text-sm" style={{ color: 'rgba(255,255,255,0.75)' }}>
+                Quanto spendi in abbonamenti? Un minuto, senza iscriverti.
+              </p>
             </div>
           </FadeIn>
 

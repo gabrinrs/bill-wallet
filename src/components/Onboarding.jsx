@@ -20,16 +20,17 @@ function Tooltip({ text }) {
 }
 
 export default function Onboarding({ emailDedicata, userId, onComplete, onCreateContratto, onCreateBolletta, onCaricaBolletta, daGioco }) {
+  const listaDalGioco = daGioco?.voci.length > 0 // ha già salvato i suoi abbonamenti: gli proponiamo subito la luce
   const [phase, setPhase] = useState(daGioco ? 'contratto' : 'slides') // 'slides' | 'contratto' | 'bolletta' | 'done'
   const [pushLoading, setPushLoading] = useState(false)
   const [pushResult, setPushResult] = useState(null)
 
   // Form contratto guidato
-  const [contrattoStep, setContrattoStep] = useState(daGioco?.interesse ? 1 : 0) // 0=categoria, 1=fornitore, 2=dettagli
+  const [contrattoStep, setContrattoStep] = useState(daGioco ? 1 : 0) // 0=categoria, 1=fornitore, 2=dettagli
   const [customMode, setCustomMode] = useState(false)
   const [customText, setCustomText] = useState('')
   const [contrattoForm, setContrattoForm] = useState({
-    categoria: daGioco?.interesse || '', fornitore: '', intestatario: '', codice: '',
+    categoria: daGioco ? daGioco.interesse || 'luce' : '', fornitore: '', intestatario: '', codice: '',
     metodo_ricezione: 'email', domiciliazione: false, data_inizio: '', data_fine: '', note: '',
     ricorrente: false, importo_ricorrente: '', frequenza: 'mensile', prossimo_addebito: '',
   })
@@ -180,8 +181,8 @@ export default function Onboarding({ emailDedicata, userId, onComplete, onCreate
           </div>
           <div className="flex-1 px-6 pt-2 pb-6 overflow-y-auto">
             <div className="text-center mb-6">
-              <h1 className="text-xl font-bold text-gray-900 mb-1">{daGioco?.voci.length ? 'La tua lista è salva. E la luce?' : 'Aggiungiamo il tuo primo contratto!'}</h1>
-              <p className="text-sm text-gray-500">{daGioco?.voci.length ? 'Quella la controlliamo noi: aggiungi il contratto, bastano 30 secondi.' : 'Ci vogliono meno di 30 secondi'}</p>
+              <h1 className="text-xl font-bold text-gray-900 mb-1">{listaDalGioco ? 'Quale contratto aggiungiamo?' : 'Aggiungiamo il tuo primo contratto!'}</h1>
+              <p className="text-sm text-gray-500">Ci vogliono meno di 30 secondi</p>
             </div>
             <Tooltip text="Che tipo di spesa vuoi aggiungere? Seleziona la categoria che più si avvicina al tuo contratto." />
             <div className="grid grid-cols-2 gap-3 mt-3">
@@ -217,6 +218,7 @@ export default function Onboarding({ emailDedicata, userId, onComplete, onCreate
     if (contrattoStep === 1) {
       const catInfo = CATEGORIE.find(c => c.id === contrattoForm.categoria)
       const fornitori = FORNITORI[contrattoForm.categoria] || []
+      const proponiLuce = listaDalGioco && contrattoForm.categoria === 'luce'
 
       if (catInfo?.freeText || customMode) {
         return (
@@ -249,9 +251,11 @@ export default function Onboarding({ emailDedicata, userId, onComplete, onCreate
           <div className="flex-1 px-6 pt-2 pb-6 overflow-y-auto">
             <div className="flex items-center gap-3 mb-4">
               <button onClick={() => setContrattoStep(0)} className="p-2 -ml-2 rounded-xl hover:bg-gray-100"><ChevronLeft size={22} className="text-gray-600" /></button>
-              <h1 className="text-xl font-bold text-gray-900">Seleziona fornitore</h1>
+              <h1 className="text-xl font-bold text-gray-900">{proponiLuce ? 'La tua lista è salva. E la luce?' : 'Seleziona fornitore'}</h1>
             </div>
-            <Tooltip text="Chi è il fornitore di questo contratto? Scegli dalla lista o scrivi un nome personalizzato." />
+            {proponiLuce
+              ? <p className="text-sm text-gray-500">Scegli il fornitore, bastano 30 secondi. La bolletta la controlliamo noi.</p>
+              : <Tooltip text="Chi è il fornitore di questo contratto? Scegli dalla lista o scrivi un nome personalizzato." />}
             <div className="space-y-2 mt-3">
               {fornitori.map(f => (
                 <div key={f} onClick={() => { updateContratto('fornitore', f); setContrattoStep(2) }}
@@ -264,6 +268,7 @@ export default function Onboarding({ emailDedicata, userId, onComplete, onCreate
                 <div className="flex items-center gap-2 text-gray-500"><PenLine size={18} /><p className="font-medium">Scrivi nome personalizzato...</p></div>
               </div>
             </div>
+            {daGioco && <button onClick={handleSalta} className="w-full py-3 mt-4 rounded-xl border border-bolly-500 text-bolly-600 font-semibold">Non ora, vai alla Home</button>}
           </div>
         </div>
       )

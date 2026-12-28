@@ -12,6 +12,7 @@ import VideoSplash from './components/VideoSplash'
 import TieniOTaglia from './components/TieniOTaglia'
 import DaCancellare from './components/DaCancellare'
 import MenuComputer from './components/MenuComputer'
+import InboxComputer, { EliminaBolletta } from './components/InboxComputer'
 import { ricordaGioco, salvaGioco } from './lib/gioco'
 import {
   Home, Plus, Bell, ChevronLeft, ChevronRight, Upload, Check,
@@ -177,11 +178,18 @@ function getIconaAbitazione(iconaId) {
 // SHARED COMPONENTS
 // ============================================================
 
+// Da computer le bollette da pagare sono gialle (come nel riepilogo della Home); sul telefono restano come in STATO_CONFIG
+const BADGE_COMPUTER = {
+  da_pagare: { box: 'lg:bg-yellow-100 lg:text-yellow-800', dot: 'lg:bg-yellow-500' },
+  in_scadenza: { box: 'lg:bg-amber-300 lg:text-amber-900', dot: 'lg:bg-amber-700' },
+}
+
 function Badge({ stato }) {
   const cfg = STATO_CONFIG[stato]
+  const pc = BADGE_COMPUTER[stato] || { box: '', dot: '' }
   return (
-    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${cfg.bg} ${cfg.text}`}>
-      <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
+    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${cfg.bg} ${cfg.text} ${pc.box}`}>
+      <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot} ${pc.dot}`} />
       {cfg.label}
     </span>
   )
@@ -1542,6 +1550,13 @@ function Dashboard({ onRefresh, contratti, bollette, spese, onSelectContratto, o
                             </button>
                           )}
                           <p className={`text-sm font-semibold ${isEntrata ? 'text-green-600' : 'text-gray-900'}`}>{isEntrata ? '+' : ''}{formatEuro(s.importo)}</p>
+                          {/* Da computer: con il mouse non si può trascinare la riga */}
+                          <button onClick={() => onEditSpesa(s)} title="Modifica" aria-label={`Modifica ${s.descrizione || cat.label}`} className="hidden lg:block p-1 rounded-lg text-bolly-600 hover:bg-bolly-50">
+                            <Pencil size={14} aria-hidden="true" />
+                          </button>
+                          <button onClick={() => setDeletingSpesa(s)} title="Elimina" aria-label={`Elimina ${s.descrizione || cat.label}`} className="hidden lg:block p-1 rounded-lg text-red-600 hover:bg-red-50">
+                            <Trash2 size={14} aria-hidden="true" />
+                          </button>
                         </div>
                       </div>
                     </SwipeableSpesa>
@@ -1823,6 +1838,7 @@ function DettaglioContratto({ contratto, bollette, onBack, onAggiungiBolletta, o
                         <Check size={18} aria-hidden="true" />
                       </button>
                     )}
+                    <EliminaBolletta nome={`${contratto.fornitore}, ${formatEuro(b.importo)}`} onElimina={() => onDeleteBolletta(b.id)} />
                   </div>
                 </div>
               </SwipeableCard>
@@ -4717,15 +4733,14 @@ function StoricoBollette({ bollette, contratti, onSelectContratto, onDeleteBolle
           cose={[
             "Tab Bollette: gli importi che ti sono arrivati",
             "Tab Comunicazioni: email di servizio dei fornitori (no bollette)",
-            "Tocca una bolletta per aprire il PDF",
-            "Tocca il nome del contratto per saltare al suo dettaglio",
-            "Scorri a sinistra per eliminare una bolletta sbagliata"
+            "Tocca una bolletta per aprire il suo contratto",
+            "Bolletta sbagliata? Scorri a sinistra per eliminarla, da computer usa il cestino"
           ]}
         />
       </div>
 
       {/* Tab bollette / comunicazioni */}
-      <div className="flex gap-2">
+      <div className="flex gap-2 lg:max-w-md">
         <button
           onClick={() => setTab('bollette')}
           aria-pressed={tab === 'bollette'}
@@ -4758,7 +4773,9 @@ function StoricoBollette({ bollette, contratti, onSelectContratto, onDeleteBolle
               </div>
             </Card>
           ) : (
-            <div className="space-y-2">
+            <>
+            <InboxComputer bollette={bolletteFull} onSelectContratto={onSelectContratto} onDeleteBolletta={onDeleteBolletta} apriPdf={apriPdf} CategoriaIcon={CategoriaIcon} Badge={Badge} AumentoBadge={AumentoBadge} />
+            <div className="space-y-2 lg:hidden">
               {bolletteFull.map(b => {
                 const cat = b.contratto ? getCategoria(b.contratto.categoria) : null
                 const IconComp = cat ? (IconMap[cat.icon] || Package) : Package
@@ -4792,6 +4809,7 @@ function StoricoBollette({ bollette, contratti, onSelectContratto, onDeleteBolle
                 )
               })}
             </div>
+            </>
           )}
         </>
       )}
@@ -4808,7 +4826,7 @@ function StoricoBollette({ bollette, contratti, onSelectContratto, onDeleteBolle
               </div>
             </Card>
           ) : (
-            <div className="space-y-2">
+            <div className="space-y-2 lg:max-w-3xl">
               {comunicazioni.map(c => {
                 const isExpanded = expandedComm === c.id
                 const cleanedText = cleanEmailText(c.email_riassunto)
@@ -8764,7 +8782,7 @@ export default function App() {
     <div className="h-[100dvh] overflow-hidden bg-[#f0f7f6] lg:bg-bolly-50 flex flex-col lg:flex-row max-w-[430px] lg:max-w-none mx-auto" style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='260' viewBox='0 0 220 260'%3E%3Cg fill='none' stroke='%23b8d5cf' stroke-width='1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg transform='translate(15,12) rotate(15,5,7)'%3E%3Cpolyline points='7,0 3,7 7,7 4,15'/%3E%3C/g%3E%3Cg transform='translate(55,5) rotate(-20,6,6)'%3E%3Crect x='0' y='1' width='13' height='10' rx='1.5'/%3E%3Cpolyline points='0,1 6.5,7 13,1'/%3E%3C/g%3E%3Cg transform='translate(110,18) rotate(25,5,8)'%3E%3Cpath d='M5 1 C5 1 0 7 0 10 C0 13 2.5 15 5 15 C7.5 15 10 13 10 10 C10 7 5 1 5 1 Z'/%3E%3C/g%3E%3Cg transform='translate(165,8) rotate(-10,6,7)'%3E%3Ccircle cx='6' cy='7' r='6.5'/%3E%3Cline x1='6' y1='7' x2='6' y2='3'/%3E%3Cline x1='6' y1='7' x2='9' y2='9'/%3E%3C/g%3E%3Cg transform='translate(200,50) rotate(30,5,7)'%3E%3Cpath d='M5 0 L0 2.5 L0 7 C0 10.5 5 13 5 13 C5 13 10 10.5 10 7 L10 2.5 Z'/%3E%3Cpolyline points='3,7 4.5,9 7,5'/%3E%3C/g%3E%3Cg transform='translate(30,52) rotate(-15,5,7)'%3E%3Cpath d='M0 7 L5 2 L10 7'/%3E%3Crect x='1.5' y='7' width='7' height='6' rx='0.5'/%3E%3Crect x='3.5' y='9' width='3' height='4'/%3E%3C/g%3E%3Cg transform='translate(82,42) rotate(40,6,7)'%3E%3Cpath d='M11 2 C9 0 6 0 4 2 C2 4 2 8 4 10 C6 12 9 12 11 10'/%3E%3Cline x1='1' y1='5' x2='8' y2='5'/%3E%3Cline x1='1' y1='8' x2='8' y2='8'/%3E%3C/g%3E%3Cg transform='translate(140,45) rotate(-35,5,7)'%3E%3Cpath d='M2 10 C2 10 1 6 1 4 C1 1.5 3 0 5 0 C7 0 9 1.5 9 4 C9 6 8 10 8 10'/%3E%3Cline x1='1.5' y1='10' x2='8.5' y2='10'/%3E%3Cpath d='M4 11 C4 12 4.5 13 5 13 C5.5 13 6 12 6 11'/%3E%3C/g%3E%3Cg transform='translate(8,100) rotate(10,5,7)'%3E%3Cpath d='M5 14 C1.5 11 0.5 8 2.5 4 C3.5 2 5 1 5 0 C5 1 7 2 7.5 4 C9.5 8 8.5 11 5 14 Z'/%3E%3Cpath d='M5 14 C3.5 12 3 10 4.5 8 C5 7.5 5.5 8 5.5 8 C6.5 10 6.5 12 5 14 Z'/%3E%3C/g%3E%3Cg transform='translate(55,95) rotate(-25,7,5)'%3E%3Crect x='0' y='0' width='14' height='10' rx='1.5'/%3E%3Cline x1='0' y1='3.5' x2='14' y2='3.5'/%3E%3Crect x='2' y='6' width='4' height='2' rx='0.5' fill='%23b8d5cf'/%3E%3C/g%3E%3Cg transform='translate(115,88) rotate(20,6,7)'%3E%3Crect x='0' y='2' width='12' height='11' rx='1.5'/%3E%3Cline x1='0' y1='5.5' x2='12' y2='5.5'/%3E%3Cline x1='3' y1='0' x2='3' y2='3.5'/%3E%3Cline x1='9' y1='0' x2='9' y2='3.5'/%3E%3Ccircle cx='4' cy='9' r='0.8' fill='%23b8d5cf'/%3E%3Ccircle cx='8' cy='9' r='0.8' fill='%23b8d5cf'/%3E%3C/g%3E%3Cg transform='translate(170,90) rotate(-40,5,8)'%3E%3Crect x='0.5' y='0' width='9' height='15' rx='2'/%3E%3Cline x1='3.5' y1='12' x2='6.5' y2='12'/%3E%3C/g%3E%3Cg transform='translate(25,150) rotate(5,6,6)'%3E%3Cpath d='M0 4 C3 0 9 0 12 4'/%3E%3Cpath d='M2 6.5 C4 3.5 8 3.5 10 6.5'/%3E%3Cpath d='M4 9 C5 7.5 7 7.5 8 9'/%3E%3Ccircle cx='6' cy='11' r='1' fill='%23b8d5cf'/%3E%3C/g%3E%3Cg transform='translate(75,148) rotate(-30,5,7)'%3E%3Crect x='0' y='0' width='11' height='14' rx='1.5'/%3E%3Cpolyline points='2,3.5 3.5,5.5 6,2.5'/%3E%3Cline x1='7' y1='4' x2='9' y2='4'/%3E%3Cpolyline points='2,8 3.5,10 6,7'/%3E%3Cline x1='7' y1='9' x2='9' y2='9'/%3E%3C/g%3E%3Cg transform='translate(130,145) rotate(35,5,6)'%3E%3Cpath d='M1 5 C1 2.5 3 0.5 5.5 0.5 L8 0.5'/%3E%3Cpolyline points='7,0 9,1.5 7,3'/%3E%3Cpath d='M10 5.5 C10 8 8 10 5.5 10 L3 10'/%3E%3Cpolyline points='4,9 2,10.5 4,12'/%3E%3C/g%3E%3Cg transform='translate(180,142) rotate(-8,6,7)'%3E%3Ccircle cx='4.5' cy='5.5' r='4.5'/%3E%3Ccircle cx='7.5' cy='8.5' r='4.5'/%3E%3Cline x1='7' y1='7' x2='7' y2='10.5'/%3E%3Cline x1='5.5' y1='8.5' x2='8.5' y2='8.5'/%3E%3C/g%3E%3Cg transform='translate(45,198) rotate(22,5,7)'%3E%3Cellipse cx='5' cy='8' rx='5' ry='4.5'/%3E%3Crect x='3' y='2.5' width='4' height='2' rx='0.5'/%3E%3Cline x1='8' y1='11' x2='9' y2='14'/%3E%3Cline x1='2' y1='11' x2='1' y2='14'/%3E%3C/g%3E%3Cg transform='translate(105,200) rotate(-18,5,8)'%3E%3Crect x='0' y='1' width='11' height='14' rx='1.5'/%3E%3Cline x1='3' y1='5' x2='8' y2='5'/%3E%3Cline x1='3' y1='8' x2='8' y2='8'/%3E%3Cline x1='3' y1='11' x2='6' y2='11'/%3E%3C/g%3E%3Cg transform='translate(160,200) rotate(12,5,7)'%3E%3Crect x='1' y='6' width='9' height='7' rx='1'/%3E%3Cpath d='M3 6 L3 3.5 C3 1.5 4 0 5.5 0 C7 0 8 1.5 8 3.5 L8 6'/%3E%3Ccircle cx='5.5' cy='9.5' r='1' fill='%23b8d5cf'/%3E%3C/g%3E%3Cg transform='translate(3,240) rotate(-5,6,7)'%3E%3Cline x1='0' y1='14' x2='12' y2='14'/%3E%3Cline x1='0' y1='0' x2='0' y2='14'/%3E%3Crect x='2' y='8' width='2.5' height='6' fill='%23b8d5cf'/%3E%3Crect x='5.5' y='4' width='2.5' height='10' fill='%23b8d5cf'/%3E%3Crect x='9' y='1.5' width='2.5' height='12.5' fill='%23b8d5cf'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E\")", backgroundRepeat: 'repeat', backgroundSize: '220px 260px' }}>
       <MenuComputer screen={screen} onVai={setScreen} onInbox={apriInbox} onNotifiche={apriNotifiche} nuoveBollette={showBadgeInbox} notifiche={notificheCount} />
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 pt-6 pb-6 safe-top">
-        <div className={`contents lg:block lg:mx-auto lg:pt-6 ${screen === 'dashboard' ? 'lg:max-w-5xl' : 'lg:max-w-[430px]'}`}>{renderScreen()}</div>
+        <div className={`contents lg:block lg:mx-auto lg:pt-6 ${['dashboard', 'bollette'].includes(screen) ? 'lg:max-w-5xl' : 'lg:max-w-[430px]'}`}>{renderScreen()}</div>
       </div>
 
       {/* Paywall overlay */}

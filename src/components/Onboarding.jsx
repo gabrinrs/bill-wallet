@@ -154,8 +154,8 @@ export default function Onboarding({ emailDedicata, userId, onComplete, onCreate
           </div>
           <h1 className="text-2xl font-bold text-gray-900 mb-3">Il RID paga.<br />Bolly controlla.</h1>
           <p className="text-gray-500 leading-relaxed max-w-sm">
-            Carica le tue bollette: le mettiamo in ordine e ti avvisiamo se una supera di almeno
-            il 30% la media delle ultime tre.
+            Carica le bollette di luce, gas e acqua: le mettiamo in ordine e ti avvisiamo se una
+            supera di almeno il 30% la media delle ultime tre.
           </p>
         </div>
 

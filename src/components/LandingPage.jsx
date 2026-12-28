@@ -193,20 +193,20 @@ export default function LandingPage({ onGoToAuth, onGioca }) {
           <FadeIn>
             <p className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold mb-6" style={{ background: 'rgba(255,255,255,0.12)', color: '#B2DFDB', backdropFilter: 'blur(8px)' }}>
               <Zap size={14} />
-              Piano gratuito incluso — nessuna carta richiesta
+              Gratis, senza carta di credito
             </p>
           </FadeIn>
 
           <FadeIn delay={100}>
             <h1 className="text-4xl sm:text-5xl font-extrabold text-white leading-tight mb-5">
-              Le tue bollette,<br />
+              Luce, gas e acqua,<br />
               finalmente <span className="font-pacifico" style={{ color: '#FFD54F', fontWeight: 400 }}>sotto controllo</span>.
             </h1>
           </FadeIn>
 
           <FadeIn delay={200}>
             <p className="text-lg max-w-md mx-auto mb-8 leading-relaxed" style={{ color: 'rgba(255,255,255,0.75)' }}>
-              Inserisci i contratti una volta. Alle bollette ci pensa Bolly — arrivano da sole, ti avvisa prima delle scadenze.
+              Dai a Bolly le tue bollette: le legge, ti avvisa prima della scadenza e quando una è più alta del solito.
             </p>
           </FadeIn>
 
@@ -232,18 +232,10 @@ export default function LandingPage({ onGoToAuth, onGioca }) {
             </div>
           </FadeIn>
 
-          {/* Hero checklist */}
           <FadeIn delay={400}>
-            <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4 sm:gap-6">
-              {['Email dedicata AI', 'Promemoria automatici', 'Split con amici'].map((item, i) => (
-                <div key={i} className="flex items-center gap-2">
-                  <div className="w-5 h-5 rounded-full flex items-center justify-center" style={{ background: 'rgba(178,223,219,0.25)' }}>
-                    <Check size={12} style={{ color: '#B2DFDB' }} />
-                  </div>
-                  <span className="text-sm font-medium" style={{ color: 'rgba(255,255,255,0.7)' }}>{item}</span>
-                </div>
-              ))}
-            </div>
+            <p className="mt-8 text-sm" style={{ color: 'rgba(255,255,255,0.75)' }}>
+              C'è posto anche per internet, telefono, assicurazioni e abbonamenti.
+            </p>
           </FadeIn>
 
           {/* Hero screenshot */}
@@ -254,7 +246,7 @@ export default function LandingPage({ onGoToAuth, onGioca }) {
                 <div className="relative rounded-[2rem] overflow-hidden border-2 border-white/20">
                   <img
                     src="/screenshots/dashboard.png"
-                    alt="Dashboard Bolly"
+                    alt="Home di Bolly con le bollette di luce, gas e acqua"
                     className="w-full"
                     loading="eager"
                   />
@@ -414,7 +406,7 @@ export default function LandingPage({ onGoToAuth, onGioca }) {
           </FadeIn>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-8">
             {[
-              { num: '1', img: '/screenshots/categorie.png', alt: 'Aggiungi contratti', title: 'Aggiungi i tuoi contratti', desc: 'Luce, gas, telefono, affitto, abbonamenti — tutto in pochi tap.' },
+              { num: '1', img: '/screenshots/categorie.png', alt: 'Aggiungi contratti', title: 'Aggiungi i tuoi contratti', desc: 'Parti dalla luce, poi gas e acqua. Il resto quando vuoi.' },
               { num: '2', img: '/screenshots/calendario.png', alt: 'Calendario scadenze', title: 'Ricevi promemoria', desc: 'Bolly ti avvisa prima di ogni scadenza con una notifica sul telefono.' },
               { num: '3', img: '/screenshots/spesa.png', alt: 'Traccia le spese', title: 'Tutto sotto controllo', desc: 'Tieni traccia di ogni spesa e non perdi più il conto di nulla.' },
             ].map((step, i) => (

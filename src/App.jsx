@@ -969,8 +969,10 @@ function Dashboard({ onRefresh, contratti, bollette, spese, onSelectContratto, o
   const [utenzeNascoste, setUtenzeNascoste] = useState(() => {
     try { return JSON.parse(localStorage.getItem('bolly_utenze_nascoste')) || [] } catch (e) { return [] }
   })
-  const utenzeMancanti = contratti.length === 0 ? [] : UTENZE.filter(u => !utenzeNascoste.includes(u) && !contratti.some(c => c.categoria === u))
-  const inviti = utenzeMancanti.includes('luce') ? ['luce'] : utenzeMancanti
+  const utenzeMancanti = UTENZE.filter(u => !utenzeNascoste.includes(u) && !contratti.some(c => c.categoria === u))
+  // Senza contratti: da computer si vedono tutti gli inviti, sul telefono resta "Aggiungi il tuo primo contratto"
+  const invitiSoloPc = contratti.length === 0 && utenzeMancanti.length > 0
+  const inviti = !invitiSoloPc && utenzeMancanti.includes('luce') ? ['luce'] : utenzeMancanti
   const nascondiUtenza = (categoria) => {
     const nuove = [...utenzeNascoste, categoria]
     setUtenzeNascoste(nuove)
@@ -1236,25 +1238,25 @@ function Dashboard({ onRefresh, contratti, bollette, spese, onSelectContratto, o
         </Card>
       )}
 
-      <div className="grid grid-cols-2 gap-3">
-        <Card className="p-4">
-          <p className="text-xs text-gray-500 uppercase tracking-wide">Spese totali</p>
-          <p className="text-xl font-bold text-gray-900 mt-1">{formatEuro(totaleMesseCorrente + totaleSpeseMese)}</p>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <Card className="p-4 lg:bg-bolly-600 lg:border-bolly-600">
+          <p className="text-xs text-gray-500 lg:text-white uppercase tracking-wide">Spese totali</p>
+          <p className="text-xl font-bold text-gray-900 lg:text-white mt-1">{formatEuro(totaleMesseCorrente + totaleSpeseMese)}</p>
         </Card>
-        <Card className="p-4">
-          <p className="text-xs text-gray-500 uppercase tracking-wide">Da pagare</p>
-          <p className="text-xl font-bold text-corallo-600 mt-1">{formatEuro(totaleDaPagare)}</p>
+        <Card className="p-4 lg:bg-corallo-100 lg:border-corallo-100">
+          <p className="text-xs text-gray-500 lg:text-gray-800 uppercase tracking-wide">Da pagare</p>
+          <p className="text-xl font-bold text-corallo-600 lg:text-corallo-900 mt-1">{formatEuro(totaleDaPagare)}</p>
         </Card>
-        <Card className="p-4">
-          <p className="text-xs text-gray-500 uppercase tracking-wide">Spese fisse</p>
+        <Card className="p-4 lg:bg-bolly-100 lg:border-bolly-100">
+          <p className="text-xs text-gray-500 lg:text-bolly-900 uppercase tracking-wide">Spese fisse</p>
           <div className="flex items-center gap-1.5 mt-1">
-            <Repeat size={14} className="text-bolly-500" />
-            <p className="text-xl font-bold text-gray-900">{formatEuro(totaleRicorrentiMensili)}</p>
+            <Repeat size={14} className="text-bolly-500 lg:text-bolly-900" />
+            <p className="text-xl font-bold text-gray-900 lg:text-bolly-900">{formatEuro(totaleRicorrentiMensili)}</p>
           </div>
         </Card>
-        <Card className="p-4">
-          <p className="text-xs text-gray-500 uppercase tracking-wide">Prossima scadenza</p>
-          <p className="text-base font-bold text-amber-600 mt-1">
+        <Card className="p-4 lg:bg-amber-200 lg:border-amber-200">
+          <p className="text-xs text-gray-500 lg:text-amber-900 uppercase tracking-wide">Prossima scadenza</p>
+          <p className="text-base font-bold text-amber-600 lg:text-amber-900 mt-1">
             {bolletteProssime.length > 0 ? formatData(bolletteProssime[0].scadenza) : '—'}
           </p>
         </Card>
@@ -1308,9 +1310,12 @@ function Dashboard({ onRefresh, contratti, bollette, spese, onSelectContratto, o
         </div>
       )}
 
+      {/* Telefono: una colonna, nell'ordine dato dalle classi order-*. Computer: due colonne affiancate. */}
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-2 lg:items-start">
+      <div className="contents lg:block lg:space-y-6">
       {/* Luce, gas e acqua */}
       {(utenze.length > 0 || inviti.length > 0) && (
-        <div>
+        <div className={`order-1 ${invitiSoloPc ? 'hidden lg:block' : ''}`}>
           <h2 className="text-lg font-semibold text-gray-900 mb-3">Luce, gas e acqua</h2>
           <div className="space-y-2">
             {utenze.map(rigaContratto)}
@@ -1328,49 +1333,44 @@ function Dashboard({ onRefresh, contratti, bollette, spese, onSelectContratto, o
         </div>
       )}
 
-      {/* Widget salvadanai */}
-      {(() => {
-        const attivi = (salvadanai || []).filter(s => !s.archiviato)
-        if (attivi.length === 0) return null
-        const getTot = (id) => (versamenti || []).filter(v => v.salvadanaio_id === id).reduce((s, v) => s + Number(v.importo), 0)
-        const totaleRisparmiato = attivi.reduce((s, sal) => s + getTot(sal.id), 0)
-        return (
-          <Card className="p-4 active:scale-[0.98] transition-transform" onClick={() => onNavigate('salvadanai')}>
-            <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center gap-2">
-                <PiggyBank size={18} className="text-amber-600" />
-                <p className="font-semibold text-gray-900 text-sm">I tuoi salvadanai</p>
+      {/* Contratti */}
+      {(altriContratti.length > 0 || contrattiFiltrati.length === 0 || contrattiNascosti > 0) && <div className={`order-4 ${invitiSoloPc ? 'lg:hidden' : ''}`}>
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="text-lg font-semibold text-gray-900">{contrattiFiltrati.length > 0 && (utenze.length > 0 || inviti.length > 0) ? 'Altri contratti' : 'I tuoi contratti'}</h2>
+        </div>
+        <div className="space-y-2">
+          {altriContratti.map(rigaContratto)}
+          {contrattiFiltrati.length === 0 && (
+            <Card className="p-8 text-center" onClick={filtroAbitazione ? () => onSetFiltroAbitazione(null) : () => onNavigate('aggiungi-contratto')}>
+              <Plus size={32} className="text-gray-300 mx-auto mb-2" />
+              <p className="text-gray-400">{filtroAbitazione ? 'Nessun contratto per questa abitazione' : 'Aggiungi il tuo primo contratto'}</p>
+            </Card>
+          )}
+          {contrattiNascosti > 0 && (
+            <button
+              onClick={onShowPaywall}
+              className="w-full flex items-center gap-3 p-4 rounded-2xl border border-dashed border-gray-300 hover:border-bolly-400 transition-colors"
+              style={{ background: '#00897B08' }}
+            >
+              <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: '#00897B18' }}>
+                <Lock size={17} style={{ color: '#00897B' }} />
               </div>
-              <p className="text-sm font-bold text-amber-600">{formatEuro(totaleRisparmiato)}</p>
-            </div>
-            <div className="space-y-2.5">
-              {attivi.slice(0, 3).map(s => {
-                const tot = getTot(s.id)
-                const perc = Math.min(100, Math.round((tot / Number(s.obiettivo)) * 100))
-                const done = tot >= Number(s.obiettivo)
-                return (
-                  <div key={s.id} className="flex items-center gap-2.5">
-                    <span className="text-base flex-shrink-0">{s.icona}</span>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between mb-0.5">
-                        <p className="text-xs font-medium text-gray-700 truncate">{s.nome}</p>
-                        <p className="text-xs text-gray-400 flex-shrink-0">{formatEuro(tot)}/{formatEuro(s.obiettivo)}</p>
-                      </div>
-                      <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                        <div className={`h-full rounded-full ${done ? 'bg-green-500' : 'bg-amber-500'}`} style={{ width: `${perc}%` }} />
-                      </div>
-                    </div>
-                  </div>
-                )
-              })}
-              {attivi.length > 3 && <p className="text-xs text-gray-400 text-center">+{attivi.length - 3} {attivi.length - 3 === 1 ? 'altro' : 'altri'}</p>}
-            </div>
-          </Card>
-        )
-      })()}
+              <div className="flex-1 text-left">
+                <p className="text-sm font-semibold" style={{ color: '#00695C' }}>
+                  {contrattiNascosti} {contrattiNascosti === 1 ? 'contratto nascosto' : 'contratti nascosti'}
+                </p>
+                <p className="text-xs text-gray-400">Passa a Premium per vederli tutti</p>
+              </div>
+              <ChevronRight size={16} className="text-gray-400 flex-shrink-0" />
+            </button>
+          )}
+        </div>
+      </div>}
+      </div>
 
+      <div className="contents lg:block lg:space-y-6">
       {/* Prossime scadenze */}
-      <div>
+      <div className="order-3">
         <h2 className="text-lg font-semibold text-gray-900 mb-3">Prossime scadenze</h2>
         <div className="space-y-2">
           {bolletteProssime.length === 0 && <p className="text-gray-400 text-sm text-center py-6">Nessuna bolletta in sospeso</p>}
@@ -1419,39 +1419,46 @@ function Dashboard({ onRefresh, contratti, bollette, spese, onSelectContratto, o
         </div>
       </div>
 
-      {/* Contratti */}
-      {(altriContratti.length > 0 || contrattiFiltrati.length === 0 || contrattiNascosti > 0) && <div>
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-lg font-semibold text-gray-900">{contrattiFiltrati.length > 0 && (utenze.length > 0 || inviti.length > 0) ? 'Altri contratti' : 'I tuoi contratti'}</h2>
-        </div>
-        <div className="space-y-2">
-          {altriContratti.map(rigaContratto)}
-          {contrattiFiltrati.length === 0 && (
-            <Card className="p-8 text-center" onClick={filtroAbitazione ? () => onSetFiltroAbitazione(null) : () => onNavigate('aggiungi-contratto')}>
-              <Plus size={32} className="text-gray-300 mx-auto mb-2" />
-              <p className="text-gray-400">{filtroAbitazione ? 'Nessun contratto per questa abitazione' : 'Aggiungi il tuo primo contratto'}</p>
-            </Card>
-          )}
-          {contrattiNascosti > 0 && (
-            <button
-              onClick={onShowPaywall}
-              className="w-full flex items-center gap-3 p-4 rounded-2xl border border-dashed border-gray-300 hover:border-bolly-400 transition-colors"
-              style={{ background: '#00897B08' }}
-            >
-              <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: '#00897B18' }}>
-                <Lock size={17} style={{ color: '#00897B' }} />
+      {/* Widget salvadanai */}
+      {(() => {
+        const attivi = (salvadanai || []).filter(s => !s.archiviato)
+        if (attivi.length === 0) return null
+        const getTot = (id) => (versamenti || []).filter(v => v.salvadanaio_id === id).reduce((s, v) => s + Number(v.importo), 0)
+        const totaleRisparmiato = attivi.reduce((s, sal) => s + getTot(sal.id), 0)
+        return (
+          <Card className="order-2 p-4 active:scale-[0.98] transition-transform" onClick={() => onNavigate('salvadanai')}>
+            <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center gap-2">
+                <PiggyBank size={18} className="text-amber-600" />
+                <p className="font-semibold text-gray-900 text-sm">I tuoi salvadanai</p>
               </div>
-              <div className="flex-1 text-left">
-                <p className="text-sm font-semibold" style={{ color: '#00695C' }}>
-                  {contrattiNascosti} {contrattiNascosti === 1 ? 'contratto nascosto' : 'contratti nascosti'}
-                </p>
-                <p className="text-xs text-gray-400">Passa a Premium per vederli tutti</p>
-              </div>
-              <ChevronRight size={16} className="text-gray-400 flex-shrink-0" />
-            </button>
-          )}
-        </div>
-      </div>}
+              <p className="text-sm font-bold text-amber-600">{formatEuro(totaleRisparmiato)}</p>
+            </div>
+            <div className="space-y-2.5">
+              {attivi.slice(0, 3).map(s => {
+                const tot = getTot(s.id)
+                const perc = Math.min(100, Math.round((tot / Number(s.obiettivo)) * 100))
+                const done = tot >= Number(s.obiettivo)
+                return (
+                  <div key={s.id} className="flex items-center gap-2.5">
+                    <span className="text-base flex-shrink-0">{s.icona}</span>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between mb-0.5">
+                        <p className="text-xs font-medium text-gray-700 truncate">{s.nome}</p>
+                        <p className="text-xs text-gray-400 flex-shrink-0">{formatEuro(tot)}/{formatEuro(s.obiettivo)}</p>
+                      </div>
+                      <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                        <div className={`h-full rounded-full ${done ? 'bg-green-500' : 'bg-amber-500'}`} style={{ width: `${perc}%` }} />
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
+              {attivi.length > 3 && <p className="text-xs text-gray-400 text-center">+{attivi.length - 3} {attivi.length - 3 === 1 ? 'altro' : 'altri'}</p>}
+            </div>
+          </Card>
+        )
+      })()}
 
       {/* Spese e entrate recenti */}
       {(() => {
@@ -1473,7 +1480,7 @@ function Dashboard({ onRefresh, contratti, bollette, spese, onSelectContratto, o
         const EntrataIconMap = { Banknote, Home, RotateCcw, Gift, Landmark, MoreHorizontal }
         if (spese.length === 0) return null
         return (
-          <div>
+          <div className="order-5">
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-lg font-semibold text-gray-900">Movimenti recenti</h2>
               <button onClick={() => onNavigate('spese-lista')} className="text-sm font-medium text-bolly-500">Vedi tutti</button>
@@ -1545,9 +1552,11 @@ function Dashboard({ onRefresh, contratti, bollette, spese, onSelectContratto, o
           </div>
         )
       })()}
+      </div>
+      </div>
 
       {deletingContratto && (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4" onClick={() => setDeletingContratto(null)}>
+        <div className="!m-0 fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4" onClick={() => setDeletingContratto(null)}>
           <div role="dialog" aria-modal="true" aria-labelledby="del-contratto-title" className="bg-white rounded-2xl p-5 max-w-sm w-full space-y-3" onClick={e => e.stopPropagation()}>
             <p id="del-contratto-title" className="font-semibold text-gray-900">Eliminare il contratto?</p>
             <p className="text-sm text-gray-600">
@@ -1564,7 +1573,7 @@ function Dashboard({ onRefresh, contratti, bollette, spese, onSelectContratto, o
       )}
 
       {deletingSpesa && (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4" onClick={() => setDeletingSpesa(null)}>
+        <div className="!m-0 fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4" onClick={() => setDeletingSpesa(null)}>
           <div role="dialog" aria-modal="true" aria-labelledby="del-spesa-title" className="bg-white rounded-2xl p-5 max-w-sm w-full space-y-3" onClick={e => e.stopPropagation()}>
             <p id="del-spesa-title" className="font-semibold text-gray-900">Eliminare la spesa?</p>
             <p className="text-sm text-gray-600">
@@ -1659,7 +1668,7 @@ function DettaglioContratto({ contratto, bollette, onBack, onAggiungiBolletta, o
       </div>
 
       {showDeleteConfirm && (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4" onClick={() => setShowDeleteConfirm(false)}>
+        <div className="!m-0 fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4" onClick={() => setShowDeleteConfirm(false)}>
           <div role="dialog" aria-modal="true" aria-labelledby="del-contratto-dett-title" className="bg-white rounded-2xl p-5 max-w-sm w-full space-y-3" onClick={e => e.stopPropagation()}>
             <p id="del-contratto-dett-title" className="font-medium text-gray-900">Eliminare questo contratto?</p>
             <p className="text-sm text-gray-500">
@@ -3026,7 +3035,7 @@ function FormModificaContratto({ contratto, onSave, onBack, abitazioni, bollette
         className="w-full py-3 bg-bolly-500 text-white font-semibold rounded-xl disabled:opacity-40">{saving ? 'Salvataggio...' : 'Salva modifiche'}</button>
 
       {pendingCategoria && (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4" onClick={() => setPendingCategoria(null)}>
+        <div className="!m-0 fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4" onClick={() => setPendingCategoria(null)}>
           <div className="bg-white rounded-2xl p-5 max-w-sm w-full" onClick={e => e.stopPropagation()}>
             <h3 className="text-lg font-bold text-gray-900 mb-2">Cambiare categoria?</h3>
             <p className="text-sm text-gray-600 mb-4">
@@ -3805,7 +3814,7 @@ function ListaSpese({ spese, onBack, onDelete }) {
       ))}
 
       {deletingId && (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4" onClick={() => setDeletingId(null)}>
+        <div className="!m-0 fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4" onClick={() => setDeletingId(null)}>
           <div className="bg-white rounded-2xl p-5 max-w-sm w-full space-y-3" onClick={e => e.stopPropagation()}>
             <p className="font-semibold text-gray-900">Eliminare la spesa?</p>
             <p className="text-sm text-gray-600">Questa azione non si può annullare.</p>
@@ -6143,7 +6152,7 @@ function SchermataSalvadanai({ salvadanai, versamenti, onBack, onNavigate, onRef
 
       {/* Conferma eliminazione */}
       {deletingId && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 px-6">
+        <div className="!m-0 fixed inset-0 bg-black/40 flex items-center justify-center z-50 px-6">
           <Card className="p-6 w-full max-w-sm">
             <p className="font-semibold text-gray-900 mb-2">Eliminare questo salvadanaio?</p>
             <p className="text-sm text-gray-500 mb-4">Verranno eliminati anche tutti i versamenti associati.</p>
@@ -6315,7 +6324,7 @@ function DettaglioSalvadanaio({ salvadanaio, versamenti, onBack, onRefresh, onNa
 
       {/* Modali */}
       {deletingVersamento && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 px-6">
+        <div className="!m-0 fixed inset-0 bg-black/40 flex items-center justify-center z-50 px-6">
           <Card className="p-6 w-full max-w-sm">
             <p className="font-semibold text-gray-900 mb-2">Eliminare questo versamento?</p>
             <p className="text-sm text-gray-500 mb-4">L'importo verrà rimosso dal totale del salvadanaio.</p>
@@ -6328,7 +6337,7 @@ function DettaglioSalvadanaio({ salvadanaio, versamenti, onBack, onRefresh, onNa
       )}
 
       {showArchiviaConfirm && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 px-6">
+        <div className="!m-0 fixed inset-0 bg-black/40 flex items-center justify-center z-50 px-6">
           <Card className="p-6 w-full max-w-sm">
             <p className="font-semibold text-gray-900 mb-2">{salvadanaio.archiviato ? 'Riattivare il salvadanaio?' : 'Archiviare il salvadanaio?'}</p>
             <p className="text-sm text-gray-500 mb-4">{salvadanaio.archiviato ? 'Potrai aggiungere nuovi versamenti.' : 'Non potrai aggiungere versamenti. Potrai riattivarlo in qualsiasi momento.'}</p>
@@ -6540,7 +6549,7 @@ function ModaleCondivisione({ streakValore, anno, mese, onClose }) {
   }
 
   return (
-    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 px-4 py-6 overflow-y-auto">
+    <div className="!m-0 fixed inset-0 bg-black/60 flex items-center justify-center z-50 px-4 py-6 overflow-y-auto">
       <Card className="p-5 w-full max-w-sm space-y-4">
         <div className="flex items-center justify-between">
           <p className="font-semibold text-gray-900">Condividi il tuo mese</p>
@@ -7484,7 +7493,7 @@ function MenuPanel({ profile, session, onBack, onLogout, onNavigate, onUpdatePro
 
         {/* Modale conferma eliminazione abitazione */}
         {deletingAbitazione && (
-          <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 px-6" onClick={() => setDeletingAbitazione(null)}>
+          <div className="!m-0 fixed inset-0 bg-black/40 flex items-center justify-center z-50 px-6" onClick={() => setDeletingAbitazione(null)}>
             <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-xl" onClick={e => e.stopPropagation()}>
               <h3 className="text-lg font-bold text-gray-900 mb-2">Eliminare "{deletingAbitazione.nome}"?</h3>
               <p className="text-sm text-gray-500 mb-4">I contratti associati a questa abitazione non verranno eliminati, ma perderanno l'associazione.</p>
@@ -7629,7 +7638,7 @@ function MenuPanel({ profile, session, onBack, onLogout, onNavigate, onUpdatePro
 
       {/* Modale eliminazione account — Step 1 */}
       {deleteStep === 1 && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" onClick={() => setDeleteStep(0)}>
+        <div className="!m-0 fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" onClick={() => setDeleteStep(0)}>
           <div className="bg-white rounded-2xl p-6 max-w-sm w-full shadow-xl" onClick={e => e.stopPropagation()}>
             <div className="flex items-center gap-3 mb-4">
               <div className="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center">
@@ -7667,7 +7676,7 @@ function MenuPanel({ profile, session, onBack, onLogout, onNavigate, onUpdatePro
 
       {/* Modale eliminazione account — Step 2 (conferma finale) */}
       {deleteStep === 2 && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" onClick={() => setDeleteStep(0)}>
+        <div className="!m-0 fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" onClick={() => setDeleteStep(0)}>
           <div className="bg-white rounded-2xl p-6 max-w-sm w-full shadow-xl" onClick={e => e.stopPropagation()}>
             <div className="text-center mb-5">
               <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-3">
@@ -8755,7 +8764,7 @@ export default function App() {
     <div className="h-[100dvh] overflow-hidden bg-[#f0f7f6] lg:bg-bolly-50 flex flex-col lg:flex-row max-w-[430px] lg:max-w-none mx-auto" style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='260' viewBox='0 0 220 260'%3E%3Cg fill='none' stroke='%23b8d5cf' stroke-width='1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg transform='translate(15,12) rotate(15,5,7)'%3E%3Cpolyline points='7,0 3,7 7,7 4,15'/%3E%3C/g%3E%3Cg transform='translate(55,5) rotate(-20,6,6)'%3E%3Crect x='0' y='1' width='13' height='10' rx='1.5'/%3E%3Cpolyline points='0,1 6.5,7 13,1'/%3E%3C/g%3E%3Cg transform='translate(110,18) rotate(25,5,8)'%3E%3Cpath d='M5 1 C5 1 0 7 0 10 C0 13 2.5 15 5 15 C7.5 15 10 13 10 10 C10 7 5 1 5 1 Z'/%3E%3C/g%3E%3Cg transform='translate(165,8) rotate(-10,6,7)'%3E%3Ccircle cx='6' cy='7' r='6.5'/%3E%3Cline x1='6' y1='7' x2='6' y2='3'/%3E%3Cline x1='6' y1='7' x2='9' y2='9'/%3E%3C/g%3E%3Cg transform='translate(200,50) rotate(30,5,7)'%3E%3Cpath d='M5 0 L0 2.5 L0 7 C0 10.5 5 13 5 13 C5 13 10 10.5 10 7 L10 2.5 Z'/%3E%3Cpolyline points='3,7 4.5,9 7,5'/%3E%3C/g%3E%3Cg transform='translate(30,52) rotate(-15,5,7)'%3E%3Cpath d='M0 7 L5 2 L10 7'/%3E%3Crect x='1.5' y='7' width='7' height='6' rx='0.5'/%3E%3Crect x='3.5' y='9' width='3' height='4'/%3E%3C/g%3E%3Cg transform='translate(82,42) rotate(40,6,7)'%3E%3Cpath d='M11 2 C9 0 6 0 4 2 C2 4 2 8 4 10 C6 12 9 12 11 10'/%3E%3Cline x1='1' y1='5' x2='8' y2='5'/%3E%3Cline x1='1' y1='8' x2='8' y2='8'/%3E%3C/g%3E%3Cg transform='translate(140,45) rotate(-35,5,7)'%3E%3Cpath d='M2 10 C2 10 1 6 1 4 C1 1.5 3 0 5 0 C7 0 9 1.5 9 4 C9 6 8 10 8 10'/%3E%3Cline x1='1.5' y1='10' x2='8.5' y2='10'/%3E%3Cpath d='M4 11 C4 12 4.5 13 5 13 C5.5 13 6 12 6 11'/%3E%3C/g%3E%3Cg transform='translate(8,100) rotate(10,5,7)'%3E%3Cpath d='M5 14 C1.5 11 0.5 8 2.5 4 C3.5 2 5 1 5 0 C5 1 7 2 7.5 4 C9.5 8 8.5 11 5 14 Z'/%3E%3Cpath d='M5 14 C3.5 12 3 10 4.5 8 C5 7.5 5.5 8 5.5 8 C6.5 10 6.5 12 5 14 Z'/%3E%3C/g%3E%3Cg transform='translate(55,95) rotate(-25,7,5)'%3E%3Crect x='0' y='0' width='14' height='10' rx='1.5'/%3E%3Cline x1='0' y1='3.5' x2='14' y2='3.5'/%3E%3Crect x='2' y='6' width='4' height='2' rx='0.5' fill='%23b8d5cf'/%3E%3C/g%3E%3Cg transform='translate(115,88) rotate(20,6,7)'%3E%3Crect x='0' y='2' width='12' height='11' rx='1.5'/%3E%3Cline x1='0' y1='5.5' x2='12' y2='5.5'/%3E%3Cline x1='3' y1='0' x2='3' y2='3.5'/%3E%3Cline x1='9' y1='0' x2='9' y2='3.5'/%3E%3Ccircle cx='4' cy='9' r='0.8' fill='%23b8d5cf'/%3E%3Ccircle cx='8' cy='9' r='0.8' fill='%23b8d5cf'/%3E%3C/g%3E%3Cg transform='translate(170,90) rotate(-40,5,8)'%3E%3Crect x='0.5' y='0' width='9' height='15' rx='2'/%3E%3Cline x1='3.5' y1='12' x2='6.5' y2='12'/%3E%3C/g%3E%3Cg transform='translate(25,150) rotate(5,6,6)'%3E%3Cpath d='M0 4 C3 0 9 0 12 4'/%3E%3Cpath d='M2 6.5 C4 3.5 8 3.5 10 6.5'/%3E%3Cpath d='M4 9 C5 7.5 7 7.5 8 9'/%3E%3Ccircle cx='6' cy='11' r='1' fill='%23b8d5cf'/%3E%3C/g%3E%3Cg transform='translate(75,148) rotate(-30,5,7)'%3E%3Crect x='0' y='0' width='11' height='14' rx='1.5'/%3E%3Cpolyline points='2,3.5 3.5,5.5 6,2.5'/%3E%3Cline x1='7' y1='4' x2='9' y2='4'/%3E%3Cpolyline points='2,8 3.5,10 6,7'/%3E%3Cline x1='7' y1='9' x2='9' y2='9'/%3E%3C/g%3E%3Cg transform='translate(130,145) rotate(35,5,6)'%3E%3Cpath d='M1 5 C1 2.5 3 0.5 5.5 0.5 L8 0.5'/%3E%3Cpolyline points='7,0 9,1.5 7,3'/%3E%3Cpath d='M10 5.5 C10 8 8 10 5.5 10 L3 10'/%3E%3Cpolyline points='4,9 2,10.5 4,12'/%3E%3C/g%3E%3Cg transform='translate(180,142) rotate(-8,6,7)'%3E%3Ccircle cx='4.5' cy='5.5' r='4.5'/%3E%3Ccircle cx='7.5' cy='8.5' r='4.5'/%3E%3Cline x1='7' y1='7' x2='7' y2='10.5'/%3E%3Cline x1='5.5' y1='8.5' x2='8.5' y2='8.5'/%3E%3C/g%3E%3Cg transform='translate(45,198) rotate(22,5,7)'%3E%3Cellipse cx='5' cy='8' rx='5' ry='4.5'/%3E%3Crect x='3' y='2.5' width='4' height='2' rx='0.5'/%3E%3Cline x1='8' y1='11' x2='9' y2='14'/%3E%3Cline x1='2' y1='11' x2='1' y2='14'/%3E%3C/g%3E%3Cg transform='translate(105,200) rotate(-18,5,8)'%3E%3Crect x='0' y='1' width='11' height='14' rx='1.5'/%3E%3Cline x1='3' y1='5' x2='8' y2='5'/%3E%3Cline x1='3' y1='8' x2='8' y2='8'/%3E%3Cline x1='3' y1='11' x2='6' y2='11'/%3E%3C/g%3E%3Cg transform='translate(160,200) rotate(12,5,7)'%3E%3Crect x='1' y='6' width='9' height='7' rx='1'/%3E%3Cpath d='M3 6 L3 3.5 C3 1.5 4 0 5.5 0 C7 0 8 1.5 8 3.5 L8 6'/%3E%3Ccircle cx='5.5' cy='9.5' r='1' fill='%23b8d5cf'/%3E%3C/g%3E%3Cg transform='translate(3,240) rotate(-5,6,7)'%3E%3Cline x1='0' y1='14' x2='12' y2='14'/%3E%3Cline x1='0' y1='0' x2='0' y2='14'/%3E%3Crect x='2' y='8' width='2.5' height='6' fill='%23b8d5cf'/%3E%3Crect x='5.5' y='4' width='2.5' height='10' fill='%23b8d5cf'/%3E%3Crect x='9' y='1.5' width='2.5' height='12.5' fill='%23b8d5cf'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E\")", backgroundRepeat: 'repeat', backgroundSize: '220px 260px' }}>
       <MenuComputer screen={screen} onVai={setScreen} onInbox={apriInbox} onNotifiche={apriNotifiche} nuoveBollette={showBadgeInbox} notifiche={notificheCount} />
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 pt-6 pb-6 safe-top">
-        <div className="contents lg:block lg:max-w-[430px] lg:mx-auto lg:pt-6">{renderScreen()}</div>
+        <div className={`contents lg:block lg:mx-auto lg:pt-6 ${screen === 'dashboard' ? 'lg:max-w-5xl' : 'lg:max-w-[430px]'}`}>{renderScreen()}</div>
       </div>
 
       {/* Paywall overlay */}

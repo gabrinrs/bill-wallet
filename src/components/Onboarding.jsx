@@ -73,6 +73,11 @@ export default function Onboarding({ emailDedicata, userId, onComplete, onCreate
     onComplete()
   }
 
+  const handleArrivoBollette = () => {
+    track('onboarding_arrivo_bollette')
+    onComplete('arrivo-bollette')
+  }
+
   // "Salta": separato da "completato", così in PostHog si vede chi salta e da quale schermata
   const handleSalta = () => {
     track('onboarding_saltato', { passo: nomePasso })
@@ -555,6 +560,11 @@ export default function Onboarding({ emailDedicata, userId, onComplete, onCreate
         style={{ background: 'linear-gradient(145deg, #00897B, #00695C)' }}>
         Vai alla Dashboard
       </button>
+      {emailDedicata && (
+        <button onClick={handleArrivoBollette} className="w-full py-3 mt-2 text-sm font-medium text-bolly-600">
+          Fai arrivare le bollette da sole
+        </button>
+      )}
     </div>
   )
 }

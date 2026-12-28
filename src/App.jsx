@@ -8461,9 +8461,10 @@ export default function App() {
         daGioco={daGioco}
         emailDedicata={profile?.email_dedicata}
         userId={session.user.id}
-        onComplete={async () => {
+        onComplete={async (schermata) => {
           await supabase.from('profiles').update({ onboarding_done: true }).eq('id', session.user.id)
           track('onboarding_completato')
+          if (schermata) setScreen(schermata)
           setShowOnboarding(false)
           await loadData()
         }}

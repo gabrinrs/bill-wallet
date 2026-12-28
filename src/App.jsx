@@ -936,6 +936,9 @@ function BannerAttivaNotifiche({ session }) {
 // DASHBOARD
 // ============================================================
 
+// 28 dic 2026: luce, gas e acqua stanno in alto nella Home, il resto in "Altri contratti"
+const UTENZE = ['luce', 'gas', 'acqua']
+
 function Dashboard({ onRefresh, contratti, bollette, spese, onSelectContratto, onNavigate, profile, session, onLogout, onDeleteContratto, onEditContratto, onDeleteSpesa, onEditSpesa, abitazioni, filtroAbitazione, onSetFiltroAbitazione, splits, onSplit, onViewSplit, richiesteCount, splitsRicevuti, salvadanai, versamenti, streakScadenze, contrattiNascosti = 0, onShowPaywall }) {
   const [cardSwipedId, setCardSwipedId] = useState(null)
   const [spesaSwipedId, setSpesaSwipedId] = useState(null)
@@ -955,6 +958,24 @@ function Dashboard({ onRefresh, contratti, bollette, spese, onSelectContratto, o
     if (!filtroAbitazione) return contratti
     return contratti.filter(c => c.abitazione_id === filtroAbitazione)
   }, [contratti, filtroAbitazione])
+
+  const utenze = contrattiFiltrati
+    .filter(c => UTENZE.includes(c.categoria))
+    .sort((a, b) => UTENZE.indexOf(a.categoria) - UTENZE.indexOf(b.categoria))
+  const altriContratti = contrattiFiltrati.filter(c => !UTENZE.includes(c.categoria))
+
+  // Utenze che l'utente ha detto di non avere (X sull'invito): restano nascoste su questo dispositivo
+  const [utenzeNascoste, setUtenzeNascoste] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('bolly_utenze_nascoste')) || [] } catch (e) { return [] }
+  })
+  const utenzeMancanti = contratti.length === 0 ? [] : UTENZE.filter(u => !utenzeNascoste.includes(u) && !contratti.some(c => c.categoria === u))
+  const inviti = utenzeMancanti.includes('luce') ? ['luce'] : utenzeMancanti
+  const nascondiUtenza = (categoria) => {
+    const nuove = [...utenzeNascoste, categoria]
+    setUtenzeNascoste(nuove)
+    try { localStorage.setItem('bolly_utenze_nascoste', JSON.stringify(nuove)) } catch (e) {}
+    track('invito_utenza_chiuso', { categoria })
+  }
 
   // Filtra bollette in base ai contratti filtrati
   const contrattiFiltratiIds = useMemo(() => new Set(contrattiFiltrati.map(c => c.id)), [contrattiFiltrati])
@@ -1036,6 +1057,55 @@ function Dashboard({ onRefresh, contratti, bollette, spese, onSelectContratto, o
     })
     return alerts.sort((a, b) => Number(b.variazione) - Number(a.variazione))
   }, [contrattiFiltrati, bolletteFiltrate])
+
+  const rigaContratto = (c) => {
+    const nonPagate = bolletteFiltrate.filter(b => b.contratto_id === c.id && !b.pagata).length
+    const totalBollette = bolletteFiltrate.filter(b => b.contratto_id === c.id).length
+    // Le bollette arrivano già ordinate dalla scadenza più recente. Le stime automatiche non contano.
+    const ultima = UTENZE.includes(c.categoria) && bolletteFiltrate.find(b => b.contratto_id === c.id && b.importo && b.scadenza && b.fonte !== 'ricorrente_auto')
+    const abitazione = abitazioni?.find(ab => ab.id === c.abitazione_id)
+    return (
+      <SwipeableContratto
+        key={c.id}
+        isOpen={cardSwipedId === c.id}
+        onOpen={() => setCardSwipedId(c.id)}
+        onClose={() => setCardSwipedId(null)}
+        onClick={() => onSelectContratto(c.id)}
+        onEdit={() => { setCardSwipedId(null); onEditContratto(c) }}
+        onDelete={() => { setCardSwipedId(null); setDeletingContratto({ contratto: c, numBollette: totalBollette }) }}
+      >
+        <div className="flex items-center gap-3 p-4">
+          <CategoriaIcon categoriaId={c.categoria} />
+          <div className="flex-1 min-w-0">
+            <p className="font-medium text-gray-900 truncate">{c.fornitore}</p>
+            <p className="text-sm text-gray-500">
+              {getCategoria(c.categoria).label}{!ultima && <>
+                {' · '}{c.domiciliazione ? 'Domiciliato' : 'Pagamento manuale'}
+                {c.ricorrente && ` · ${formatEuro(c.importo_ricorrente)}/${{ mensile: 'mese', bimestrale: '2 mesi', trimestrale: 'trim.', semestrale: '6 mesi', annuale: 'anno' }[c.frequenza] || c.frequenza}`}
+              </>}
+            </p>
+            {abitazione && !filtroAbitazione && (
+              <span className="inline-flex items-center gap-1 mt-1 text-xs text-bolly-600 bg-bolly-50 px-2 py-0.5 rounded-full">
+                {(() => { const AbIcon = getIconaAbitazione(abitazione.icona).icon; return <AbIcon size={10} /> })()}
+                {abitazione.nome}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            {ultima && (
+              <div className="text-right">
+                <p className="font-semibold text-gray-900">{formatEuro(ultima.importo)}</p>
+                <p className="text-xs text-gray-500">ultima bolletta</p>
+              </div>
+            )}
+            {c.ricorrente && <Repeat size={14} className="text-bolly-500" />}
+            {nonPagate > 0 && <span className="bg-red-100 text-red-700 text-xs font-medium px-2 py-0.5 rounded-full">{nonPagate}</span>}
+            <ChevronRight size={18} className="text-gray-400" />
+          </div>
+        </div>
+      </SwipeableContratto>
+    )
+  }
 
   return (
     <div className="space-y-6 pb-4">
@@ -1213,6 +1283,50 @@ function Dashboard({ onRefresh, contratti, bollette, spese, onSelectContratto, o
         )
       })()}
 
+      {/* Alert andamento costi */}
+      {alertTrend.length > 0 && (
+        <div className="space-y-2">
+          {alertTrend.map(a => (
+            <Card key={a.contratto.id} className="p-4 bg-corallo-50 border-corallo-200" onClick={() => onSelectContratto(a.contratto.id)}>
+              <div className="flex items-center gap-3">
+                <div className="flex items-center justify-center w-10 h-10 rounded-xl bg-corallo-100">
+                  <TrendingUp size={20} className="text-corallo-500" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="font-semibold text-corallo-900">
+                    {a.contratto.fornitore}: +{a.variazione}%
+                  </p>
+                  <p className="text-xs text-corallo-700 mt-0.5">
+                    Bolletta da {formatEuro(a.ultima)}, più alta della media delle ultime 3. Controlla se è un conguaglio.
+                  </p>
+                </div>
+                <ChevronRight size={18} className="text-corallo-400" />
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {/* Luce, gas e acqua */}
+      {(utenze.length > 0 || inviti.length > 0) && (
+        <div>
+          <h2 className="text-lg font-semibold text-gray-900 mb-3">Luce, gas e acqua</h2>
+          <div className="space-y-2">
+            {utenze.map(rigaContratto)}
+            {inviti.map(u => (
+              <div key={u} className="flex items-center rounded-2xl border border-dashed border-bolly-300 bg-white/60 text-bolly-700">
+                <button onClick={() => onNavigate(`aggiungi-${u}`)} className="flex-1 flex items-center gap-2 pl-4 py-3 text-sm font-medium text-left">
+                  <Plus size={16} aria-hidden="true" /> Aggiungi {{ luce: 'la luce', gas: 'il gas', acqua: "l'acqua" }[u]}
+                </button>
+                <button onClick={() => nascondiUtenza(u)} aria-label={`Non proporre più: ${u}`} className="p-3 text-gray-500">
+                  <X size={18} aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Widget salvadanai */}
       {(() => {
         const attivi = (salvadanai || []).filter(s => !s.archiviato)
@@ -1253,30 +1367,6 @@ function Dashboard({ onRefresh, contratti, bollette, spese, onSelectContratto, o
           </Card>
         )
       })()}
-
-      {/* Alert andamento costi */}
-      {alertTrend.length > 0 && (
-        <div className="space-y-2">
-          {alertTrend.map(a => (
-            <Card key={a.contratto.id} className="p-4 bg-corallo-50 border-corallo-200" onClick={() => onSelectContratto(a.contratto.id)}>
-              <div className="flex items-center gap-3">
-                <div className="flex items-center justify-center w-10 h-10 rounded-xl bg-corallo-100">
-                  <TrendingUp size={20} className="text-corallo-500" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="font-semibold text-corallo-900">
-                    {a.contratto.fornitore}: +{a.variazione}%
-                  </p>
-                  <p className="text-xs text-corallo-700 mt-0.5">
-                    Bolletta da {formatEuro(a.ultima)}, più alta della media delle ultime 3. Controlla se è un conguaglio.
-                  </p>
-                </div>
-                <ChevronRight size={18} className="text-corallo-400" />
-              </div>
-            </Card>
-          ))}
-        </div>
-      )}
 
       {/* Prossime scadenze */}
       <div>
@@ -1329,49 +1419,12 @@ function Dashboard({ onRefresh, contratti, bollette, spese, onSelectContratto, o
       </div>
 
       {/* Contratti */}
-      <div>
+      {(altriContratti.length > 0 || contrattiFiltrati.length === 0 || contrattiNascosti > 0) && <div>
         <div className="flex items-center justify-between mb-3">
-          <h2 className="text-lg font-semibold text-gray-900">I tuoi contratti</h2>
+          <h2 className="text-lg font-semibold text-gray-900">{contrattiFiltrati.length > 0 && (utenze.length > 0 || inviti.length > 0) ? 'Altri contratti' : 'I tuoi contratti'}</h2>
         </div>
         <div className="space-y-2">
-          {contrattiFiltrati.map(c => {
-            const nonPagate = bolletteFiltrate.filter(b => b.contratto_id === c.id && !b.pagata).length
-            const totalBollette = bolletteFiltrate.filter(b => b.contratto_id === c.id).length
-            const abitazione = abitazioni?.find(ab => ab.id === c.abitazione_id)
-            return (
-              <SwipeableContratto
-                key={c.id}
-                isOpen={cardSwipedId === c.id}
-                onOpen={() => setCardSwipedId(c.id)}
-                onClose={() => setCardSwipedId(null)}
-                onClick={() => onSelectContratto(c.id)}
-                onEdit={() => { setCardSwipedId(null); onEditContratto(c) }}
-                onDelete={() => { setCardSwipedId(null); setDeletingContratto({ contratto: c, numBollette: totalBollette }) }}
-              >
-                <div className="flex items-center gap-3 p-4">
-                  <CategoriaIcon categoriaId={c.categoria} />
-                  <div className="flex-1 min-w-0">
-                    <p className="font-medium text-gray-900 truncate">{c.fornitore}</p>
-                    <p className="text-sm text-gray-500">
-                      {getCategoria(c.categoria).label} · {c.domiciliazione ? 'Domiciliato' : 'Pagamento manuale'}
-                      {c.ricorrente && ` · ${formatEuro(c.importo_ricorrente)}/${{ mensile: 'mese', bimestrale: '2 mesi', trimestrale: 'trim.', semestrale: '6 mesi', annuale: 'anno' }[c.frequenza] || c.frequenza}`}
-                    </p>
-                    {abitazione && !filtroAbitazione && (
-                      <span className="inline-flex items-center gap-1 mt-1 text-xs text-bolly-600 bg-bolly-50 px-2 py-0.5 rounded-full">
-                        {(() => { const AbIcon = getIconaAbitazione(abitazione.icona).icon; return <AbIcon size={10} /> })()}
-                        {abitazione.nome}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {c.ricorrente && <Repeat size={14} className="text-bolly-500" />}
-                    {nonPagate > 0 && <span className="bg-red-100 text-red-700 text-xs font-medium px-2 py-0.5 rounded-full">{nonPagate}</span>}
-                    <ChevronRight size={18} className="text-gray-400" />
-                  </div>
-                </div>
-              </SwipeableContratto>
-            )
-          })}
+          {altriContratti.map(rigaContratto)}
           {contrattiFiltrati.length === 0 && (
             <Card className="p-8 text-center" onClick={filtroAbitazione ? () => onSetFiltroAbitazione(null) : () => onNavigate('aggiungi-contratto')}>
               <Plus size={32} className="text-gray-300 mx-auto mb-2" />
@@ -1397,7 +1450,7 @@ function Dashboard({ onRefresh, contratti, bollette, spese, onSelectContratto, o
             </button>
           )}
         </div>
-      </div>
+      </div>}
 
       {/* Spese e entrate recenti */}
       {(() => {
@@ -1783,11 +1836,11 @@ const SCORCIATOIE_CONTRATTO = [
   { label: 'IMU', categoria: 'f24', fornitore: 'IMU', frequenza: 'semestrale' },
 ]
 
-function FormContratto({ onSave, onBack, session, onRefresh, onGoHome, abitazioni, initialForm }) {
+function FormContratto({ onSave, onBack, session, onRefresh, onGoHome, abitazioni, initialForm, categoriaIniziale }) {
   // initialForm presente = arrivo da "Crea nuovo contratto" della schermata Bollette Orfane (Caso 2)
   // Salto direttamente allo Step 2 (Dettagli) con i campi pre-compilati dai dati estratti dal PDF
   const hasInitial = !!initialForm
-  const [step, setStep] = useState(hasInitial ? 2 : 0)
+  const [step, setStep] = useState(hasInitial ? 2 : categoriaIniziale ? 1 : 0)
   const [saving, setSaving] = useState(false)
   const [customMode, setCustomMode] = useState(hasInitial ? !!(CATEGORIE.find(c => c.id === initialForm?.categoria)?.freeText) : false)
   const [customText, setCustomText] = useState(hasInitial && initialForm?.fornitore ? initialForm.fornitore : '')
@@ -1801,7 +1854,7 @@ function FormContratto({ onSave, onBack, session, onRefresh, onGoHome, abitazion
   const [aiLoading, setAiLoading] = useState(false)
   const [aiError, setAiError] = useState(null)
   const [form, setForm] = useState({
-    categoria: '', fornitore: '', intestatario: '', codice: '',
+    categoria: categoriaIniziale || '', fornitore: '', intestatario: '', codice: '',
     metodo_ricezione: 'email', domiciliazione: false, data_inizio: '', data_fine: '', note: '',
     ricorrente: false, importo_ricorrente: '', frequenza: 'mensile', prossimo_addebito: '',
     abitazione_id: null,
@@ -8652,6 +8705,9 @@ export default function App() {
           </div>
         )
       case 'aggiungi-contratto': return <FormContratto onSave={handleSaveContratto} onBack={() => { setPrecompFromOrfana(null); setScreen(precompFromOrfana ? 'bollette-orfane' : 'aggiungi') }} session={session} onRefresh={loadData} onGoHome={() => { setPrecompFromOrfana(null); setScreen('dashboard') }} abitazioni={abitazioni} initialForm={precompFromOrfana} />
+      case 'aggiungi-luce':
+      case 'aggiungi-gas':
+      case 'aggiungi-acqua': return <FormContratto categoriaIniziale={screen.replace('aggiungi-', '')} onSave={handleSaveContratto} onBack={() => setScreen('dashboard')} session={session} onRefresh={loadData} onGoHome={() => setScreen('dashboard')} abitazioni={abitazioni} />
       case 'modifica-contratto': return editingContratto ? <FormModificaContratto contratto={editingContratto} onSave={handleUpdateContratto} onBack={() => { setEditingContratto(null); setScreen('dettaglio') }} abitazioni={abitazioni} bollette={bollette} /> : null
       case 'aggiungi-bolletta': return <FormBolletta contratti={contratti} contrattoId={selectedContrattoId} onSave={handleSaveBolletta} onBack={() => selectedContrattoId ? setScreen('dettaglio') : setScreen('aggiungi')} session={session} onRefresh={loadData} onGoHome={() => setScreen('dashboard')} />
       case 'aggiungi-spesa': return <FormSpesa onSave={handleSaveSpesa} onBack={async () => { setSpesaDataPrecompilata(null); await loadData(); setScreen('dashboard') }} dataPrecompilata={spesaDataPrecompilata} pianoInfo={pianoInfo} onShowPaywall={() => setShowPaywall(true)} />

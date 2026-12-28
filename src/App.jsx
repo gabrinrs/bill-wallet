@@ -6991,7 +6991,7 @@ function MenuPanel({ profile, session, onBack, onLogout, onNavigate, onUpdatePro
 
   const faqItems = [
     { q: 'Cos\'è Bolly?', a: 'Bolly è un portafoglio contratti che ti permette di aggregare tutti i tuoi contratti ricorrenti (utenze, abbonamenti, assicurazioni, finanziamenti) in un unico posto. Ricevi le bollette, visualizzi le scadenze e non dimentichi più un pagamento.' },
-    { q: 'Come funziona l\'email dedicata?', a: 'Al momento della registrazione ti viene assegnato un indirizzo email unico (es. nome.xxxx@mail.getbolly.app). Vai sul portale dei tuoi fornitori e aggiungilo come destinatario per le bollette digitali: le bollette future verranno importate automaticamente nell\'app.' },
+    { q: 'Come funziona l\'email dedicata?', a: 'Con l\'iscrizione ricevi un indirizzo Bolly tutto tuo (es. nome.xxxx@mail.getbolly.app): le bollette che arrivano lì entrano da sole nell\'app. Puoi dare quell\'indirizzo al fornitore, oppure tenere la tua email e inoltrarci solo le bollette. Trovi i passaggi qui nel Menu, sotto "Il tuo indirizzo Bolly".' },
     { q: 'Quanti contratti posso aggiungere?', a: 'Tutti quelli che vuoi: anche con il piano gratuito i contratti sono illimitati.' },
     { q: 'I miei dati sono al sicuro?', a: 'Sì. Bolly non accede ai contenuti delle tue bollette per finalità diverse dall\'erogazione del servizio e non condivide i tuoi dati con terze parti per finalità commerciali. I dati sono protetti e archiviati in modo sicuro.' },
     { q: 'Bolly effettua pagamenti per me?', a: 'No. Bolly è uno strumento di gestione e promemoria. Non ha accesso ai tuoi conti correnti e non effettua pagamenti. Ti aiuta a ricordare le scadenze e a tenere tutto organizzato.' },
@@ -7087,6 +7087,13 @@ function MenuPanel({ profile, session, onBack, onLogout, onNavigate, onUpdatePro
             )}
           </button>
         </div>
+        <button
+          onClick={() => onNavigate('arrivo-bollette')}
+          className="w-full mt-2 py-2.5 flex items-center justify-between text-sm font-medium text-bolly-600 text-left"
+        >
+          Fai arrivare le bollette da sole
+          <ChevronRight size={16} aria-hidden="true" />
+        </button>
       </Card>
 
       {/* Piano attuale */}
@@ -7584,6 +7591,7 @@ function MenuPanel({ profile, session, onBack, onLogout, onNavigate, onUpdatePro
               <li>- PDF caricati e notifiche</li>
               <li>- Il tuo account di accesso</li>
             </ul>
+            <p className="text-sm text-gray-600 mb-4">Hai dato a un fornitore il tuo indirizzo Bolly? Prima rimetti la tua email sul suo sito, altrimenti le prossime bollette andranno perse.</p>
             <p className="text-sm font-semibold text-red-600 mb-5">Questa operazione non può essere annullata.</p>
             <div className="flex gap-3">
               <button
@@ -7643,6 +7651,113 @@ function MenuPanel({ profile, session, onBack, onLogout, onNavigate, onUpdatePro
         Esci dall'account
       </button>
       <div className="h-4" />
+    </div>
+  )
+}
+
+// ============================================================
+// FAI ARRIVARE LE BOLLETTE DA SOLE (28 dic 2026)
+// ============================================================
+
+function GuidaArrivo({ titolo, strada, children }) {
+  return (
+    <details
+      className="group border-t border-gray-100"
+      onToggle={e => { if (e.currentTarget.open) track('guida_inoltro_aperta', { strada }) }}
+    >
+      <summary className="flex items-center justify-between py-3 text-sm font-medium text-bolly-600 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+        {titolo}
+        <ChevronDown size={16} className="transition-transform group-open:rotate-180" aria-hidden="true" />
+      </summary>
+      <div className="pb-3 space-y-3 text-sm text-gray-700 leading-relaxed">{children}</div>
+    </details>
+  )
+}
+
+function ArrivoBollette({ indirizzo, onBack }) {
+  const [copiato, setCopiato] = useState(false)
+
+  const copia = async () => {
+    try {
+      await navigator.clipboard.writeText(indirizzo)
+      track('indirizzo_copiato', { dove: 'guida' })
+      setCopiato(true)
+      setTimeout(() => setCopiato(false), 2000)
+    } catch (e) {
+      console.error('Errore copia:', e)
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-2">
+        <button onClick={onBack} aria-label="Torna al Menu" className="p-2 rounded-xl hover:bg-gray-100">
+          <ChevronLeft size={22} className="text-gray-700" aria-hidden="true" />
+        </button>
+        <h1 className="text-xl font-bold text-gray-900">Fai arrivare le bollette da sole</h1>
+      </div>
+
+      <Card className="p-4">
+        <p className="text-sm text-gray-600 mb-3">Le bollette che arrivano a questo indirizzo entrano nell'app da sole.</p>
+        <p className="font-mono text-sm text-gray-800 break-all bg-gray-50 rounded-xl p-3 border border-gray-100">{indirizzo || 'Non ancora impostato'}</p>
+        <button
+          onClick={copia}
+          disabled={!indirizzo}
+          className="w-full mt-3 py-3 bg-bolly-500 text-white font-semibold rounded-xl flex items-center justify-center gap-2 disabled:opacity-50"
+        >
+          {copiato ? <Check size={18} aria-hidden="true" /> : <Copy size={18} aria-hidden="true" />}
+          <span aria-live="polite">{copiato ? 'Copiato' : 'Copia indirizzo'}</span>
+        </button>
+        <p className="text-xs text-gray-500 mt-3">Vuoi solo provare? Apri l'email con la tua ultima bolletta e inoltrala a questo indirizzo.</p>
+      </Card>
+
+      <p className="text-sm font-semibold text-gray-900 pt-1">Per le prossime, scegli una strada</p>
+
+      <Card className="p-4 pb-1">
+        <div className="flex items-center gap-2">
+          <Building2 size={18} className="text-bolly-500 flex-shrink-0" aria-hidden="true" />
+          <h2 className="font-semibold text-gray-900 text-sm">Dai l'indirizzo Bolly al fornitore</h2>
+        </div>
+        <p className="text-sm text-gray-600 mt-2 mb-3">Si fa anche dal telefono, una volta per ogni fornitore. Le bollette arrivano a Bolly e non più nella tua casella.</p>
+        <GuidaArrivo titolo="Come si fa" strada="fornitore">
+          <ol className="list-decimal pl-5 space-y-2">
+            <li>Copia il tuo indirizzo Bolly.</li>
+            <li>Entra nell'area clienti del fornitore e cerca "bolletta web", "bolletta digitale" o "dati di contatto".</li>
+            <li>Metti l'indirizzo Bolly come email per ricevere le bollette e salva.</li>
+            <li>Se il fornitore manda un'email di conferma, la trovi in Bolly: tocca <strong>Inbox</strong>, poi <strong>Comunicazioni</strong>.</li>
+          </ol>
+          <p className="bg-amber-50 border border-amber-200 text-amber-800 rounded-xl p-3">Cambia solo l'email delle bollette, non quella con cui accedi al sito. Se il fornitore ne accetta una sola, scegli l'inoltro.</p>
+        </GuidaArrivo>
+      </Card>
+
+      <Card className="p-4 pb-1">
+        <div className="flex items-center gap-2">
+          <Mail size={18} className="text-bolly-500 flex-shrink-0" aria-hidden="true" />
+          <h2 className="font-semibold text-gray-900 text-sm">Inoltra dalla tua email</h2>
+        </div>
+        <p className="text-sm text-gray-600 mt-2 mb-3">Le bollette continuano ad arrivare a te e una copia va a Bolly. Si imposta meglio dal computer. A Bolly arrivano solo le email dei fornitori che scegli.</p>
+        <GuidaArrivo titolo="Con Gmail" strada="gmail">
+          <ol className="list-decimal pl-5 space-y-2">
+            <li>Dal computer apri Gmail, tocca l'ingranaggio in alto a destra e poi "Visualizza tutte le impostazioni".</li>
+            <li>Nella scheda "Inoltro e POP/IMAP" scegli "Aggiungi un indirizzo di inoltro" e incolla l'indirizzo Bolly.</li>
+            <li>Gmail manda a Bolly un'email di verifica. Aprila da <strong>Inbox</strong>, poi <strong>Comunicazioni</strong>, tocca il primo link e poi "Conferma". L'altro link più in basso serve ad annullare.</li>
+            <li>Torna in Gmail e aggiorna la pagina. Lascia l'inoltro generale disattivato, altrimenti a Bolly arriva tutta la posta.</li>
+            <li>Nella barra di ricerca apri le opzioni di ricerca e scrivi in "Da" l'indirizzo che ti manda le bollette.</li>
+            <li>Scegli "Crea filtro", spunta "Inoltralo", seleziona l'indirizzo Bolly e conferma.</li>
+          </ol>
+          <p>Per un altro fornitore basta un nuovo filtro: ripeti gli ultimi due passaggi.</p>
+        </GuidaArrivo>
+        <GuidaArrivo titolo="Con Outlook" strada="outlook">
+          <ol className="list-decimal pl-5 space-y-2">
+            <li>Dal computer apri Outlook, poi "Impostazioni", "Posta", "Regole".</li>
+            <li>Scegli "Aggiungi regola" e dalle un nome, per esempio "Bollette".</li>
+            <li>Come condizione scegli "Da" e scrivi l'indirizzo che ti manda le bollette.</li>
+            <li>Come azione scegli "Reindirizza a" e incolla l'indirizzo Bolly.</li>
+            <li>Salva.</li>
+          </ol>
+          <p>Per un altro fornitore aggiungi una nuova regola.</p>
+        </GuidaArrivo>
+      </Card>
     </div>
   )
 }
@@ -8554,6 +8669,7 @@ export default function App() {
       case 'splits-ricevuti': return <SplitsRicevutiScreen splitsRicevuti={splitsRicevuti} onBack={() => setScreen('dashboard')} onRefresh={loadData} profile={profile} />
       case 'amici': return <SchermataAmici onBack={() => setScreen('menu')} session={session} profile={profile} splits={splits} splitsRicevuti={splitsRicevuti} />
       case 'menu': return <MenuPanel profile={profile} session={session} onBack={() => setScreen('dashboard')} onLogout={handleLogout} onNavigate={setScreen} onUpdateProfile={setProfile} abitazioni={abitazioni} onRefreshAbitazioni={async () => { const ab = await getAbitazioni(); setAbitazioni(ab) }} amiciCount={amiciCount} richiesteCount={richiesteCount} pianoInfo={pianoInfo} onShowPaywall={() => setShowPaywall(true)} referralStats={referralStats} />
+      case 'arrivo-bollette': return <ArrivoBollette indirizzo={profile?.email_dedicata} onBack={() => setScreen('menu')} />
       case 'termini': return <TerminiCondizioni onBack={() => setScreen('menu')} />
       case 'bollette-orfane': return <BolletteOrfane bollette={bollette} contratti={contratti} onBack={() => setScreen('dashboard')} onUpdateBolletta={handleUpdateBolletta} onDeleteBolletta={handleDeleteBolletta} onCreaContrattoPreCompilato={(dati) => { setPrecompFromOrfana(dati); setScreen('aggiungi-contratto') }} />
       case 'traguardi': return <SchermataTraguardi traguardi={traguardi} streakScadenze={streakScadenze} profile={profile} onBack={() => setScreen('menu')} onRefresh={async () => { await segnaTuttiTraguardiVisti().catch(()=>{}); const t = await getTraguardi(); setTraguardi(t) }} />

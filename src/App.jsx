@@ -1712,7 +1712,7 @@ function DettaglioContratto({ contratto, bollette, onBack, onAggiungiBolletta, o
         <div className="space-y-2">
           {bolletteOrdinate.map(b => {
             const stato = getStatoBolletta(b, contratto)
-            const bollettaSplit = splits?.find(sp => sp.tipo === 'bolletta' && sp.riferimento_id === b.id)
+            const bollettaSplit = splits?.find(sp => sp.tipo === 'bolletta' && sp.riferimento_id === String(b.id))
             return (
               <SwipeableCard key={b.id} className="p-4" actions={[
                 { icon: <Trash2 size={18} className="text-white" />, label: 'Elimina', className: 'bg-red-500 text-white', onPress: () => onDeleteBolletta(b.id) },

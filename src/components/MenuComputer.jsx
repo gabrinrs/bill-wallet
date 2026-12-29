@@ -1,4 +1,4 @@
-import { Home, CalendarDays, Inbox, Bell, Plus } from 'lucide-react'
+import { Home, CalendarDays, Inbox, Bell, Plus, Menu } from 'lucide-react'
 
 // Menu a sinistra, visibile solo da computer (finestra da 1024px in su).
 // Sul telefono resta la barra in basso di App.jsx: stesse voci, stesse azioni.
@@ -31,6 +31,13 @@ export default function MenuComputer({ screen, onVai, onInbox, onNotifiche, nuov
         className="mt-4 flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold bg-bolly-100 text-bolly-900 hover:bg-white focus-visible:outline-white"
       >
         <Plus size={20} aria-hidden="true" />Aggiungi
+      </button>
+      <button
+        onClick={() => onVai('menu')}
+        aria-current={screen === 'menu' ? 'page' : undefined}
+        className={`mt-auto flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium focus-visible:outline-white ${screen === 'menu' ? 'bg-white text-bolly-700' : 'text-bolly-50 hover:bg-bolly-600'}`}
+      >
+        <Menu size={20} aria-hidden="true" />Profilo e altro
       </button>
     </nav>
   )

@@ -252,7 +252,7 @@ function SwipeableCard({ children, className = '', actions = [], onClick }) {
 
   return (
     <div className="relative overflow-hidden rounded-2xl" ref={containerRef}>
-      <div className="absolute right-0 top-0 bottom-0 flex items-stretch" style={{ width: ACTION_WIDTH }}>
+      <div className={`absolute right-0 top-0 bottom-0 flex items-stretch ${offsetX === 0 ? 'lg:hidden' : ''}`} style={{ width: ACTION_WIDTH }}>
         {actions.map((action, i) => (
           <button key={i} onClick={(e) => { e.stopPropagation(); close(); action.onPress() }}
             tabIndex={swiped ? 0 : -1}
@@ -476,7 +476,7 @@ function SwipeableContratto({ isOpen, onOpen, onClose, onClick, onEdit, onDelete
 
   return (
     <div className="relative overflow-hidden rounded-2xl">
-      <div className="absolute inset-y-0 right-0 flex">
+      <div className={`absolute inset-y-0 right-0 flex ${currentX === 0 ? 'lg:hidden' : ''}`}>
         <button
           onClick={(e) => { e.stopPropagation(); onEdit() }}
           className="w-[76px] flex flex-col items-center justify-center bg-gray-200 text-gray-700 gap-1 active:bg-gray-300"
@@ -499,6 +499,9 @@ function SwipeableContratto({ isOpen, onOpen, onClose, onClick, onEdit, onDelete
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
         onClick={handleCardClick}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick?.() } }}
         style={{ transform: `translateX(${currentX}px)`, transition: dragOffset !== null ? 'none' : 'transform 220ms ease-out' }}
         className="relative bg-white rounded-2xl border border-gray-100 shadow-sm cursor-pointer active:scale-[0.98]"
       >
@@ -542,7 +545,7 @@ function SwipeableSpesa({ isOpen, onOpen, onClose, onEdit, onDelete, children })
 
   return (
     <div className="relative overflow-hidden rounded-xl">
-      <div className="absolute inset-y-0 right-0 flex">
+      <div className={`absolute inset-y-0 right-0 flex ${currentX === 0 ? 'lg:hidden' : ''}`}>
         <button
           onClick={(e) => { e.stopPropagation(); onEdit() }}
           className="w-[76px] flex flex-col items-center justify-center bg-gray-200 text-gray-700 gap-1 active:bg-gray-300"
@@ -1129,7 +1132,7 @@ function Dashboard({ onRefresh, contratti, bollette, spese, onSelectContratto, o
             cose={[
               "In alto vedi i totali: spese del mese, da pagare, entrate e uscite",
               "La sezione Prossime scadenze mostra le bollette in arrivo",
-              "Scorri a sinistra una card per modificare o eliminarla",
+              "Per modificare o eliminare un contratto, aprilo (dal telefono puoi anche scorrere la card a sinistra)",
               "Filtra per abitazione se ne hai più di una",
               "Tocca la fiammella in alto per vedere streak e traguardi"
             ]}
@@ -1639,8 +1642,8 @@ function DettaglioContratto({ contratto, bollette, onBack, onAggiungiBolletta, o
   const portaleUrl = PORTALI_PAGAMENTO[contratto.fornitore]
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-3">
+    <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_380px] lg:items-start">
+      <div className="flex items-center gap-3 lg:col-span-2">
         <button onClick={onBack} aria-label="Indietro" className="p-2 -ml-2 rounded-xl hover:bg-gray-100"><ChevronLeft size={22} className="text-gray-600" aria-hidden="true" /></button>
         <CategoriaIcon categoriaId={contratto.categoria} />
         <div className="flex-1 min-w-0">
@@ -1699,6 +1702,7 @@ function DettaglioContratto({ contratto, bollette, onBack, onAggiungiBolletta, o
         </div>
       )}
 
+      <div className="contents lg:block lg:space-y-6 lg:order-2">
       {!contratto.domiciliazione && portaleUrl && (
         <a href={portaleUrl} target="_blank" rel="noopener noreferrer" className="block">
           <Card className="p-4 bg-bolly-50 border-bolly-200">
@@ -1781,6 +1785,8 @@ function DettaglioContratto({ contratto, bollette, onBack, onAggiungiBolletta, o
           </ResponsiveContainer>
         </Card>
       )}
+
+      </div>
 
       <div>
         <div className="flex items-center justify-between mb-3">
@@ -3083,7 +3089,7 @@ function Notifiche({ contratti, bollette, dbNotifiche = [], onNotificheLette }) 
       const giorni = giorniDa(b.scadenza)
       if (giorni >= 0 && giorni <= 7) {
         list.push({ tipo: giorni <= 3 ? 'urgente' : 'promemoria', titolo: giorni === 0 ? 'Scade OGGI' : `Scade tra ${giorni} giorni`, desc: `${label} — ${formatEuro(b.importo)}` })
-      } else if (giorni < 0) {
+      } else if (getStatoBolletta(b, c) === 'scaduta') { // le domiciliate passate sono già state addebitate
         list.push({ tipo: 'scaduta', titolo: 'Bolletta scaduta', desc: `${label} — ${formatEuro(b.importo)} (scaduta da ${Math.abs(giorni)} gg)` })
       }
     })
@@ -3135,8 +3141,7 @@ function Notifiche({ contratti, bollette, dbNotifiche = [], onNotificheLette }) 
     }).catch(() => {})
   }
 
-  const tutteNotifiche = [
-    ...dbNotifiche.map(n => ({
+  const avvisi = dbNotifiche.map(n => ({
       id: n.id,
       tipo: n.tipo === 'broadcast' ? 'broadcast' : (n.tipo || 'promemoria'),
       titolo: n.titolo,
@@ -3144,9 +3149,24 @@ function Notifiche({ contratti, bollette, dbNotifiche = [], onNotificheLette }) 
       url: n.url,
       letta: n.letta,
       created_at: n.created_at
-    })),
-    ...scadenzeNotifiche
-  ]
+    }))
+
+  const scheda = (n, i) => (
+    <Card key={n.id || `scad-${i}`} className={`p-4 ${cfg[n.tipo] || cfg.promemoria} ${n.url ? 'cursor-pointer active:scale-[0.98] transition-transform' : ''} ${n.letta === false ? 'ring-2 ring-bolly-300' : ''}`}
+      onClick={n.url ? () => handleNotificaClick(n) : undefined}>
+      <div className="flex items-start gap-3">
+        {n.tipo === 'broadcast' ? <MessageCircle size={20} className="mt-0.5" aria-hidden="true" /> : <AlertTriangle size={20} className="mt-0.5" aria-hidden="true" />}
+        <div className="flex-1">
+          {n.letta === false && <span className="sr-only">Non letta. </span>}
+          <p className="font-medium text-gray-900">{n.titolo}</p>
+          <p className="text-sm text-gray-600 mt-0.5">{n.desc}</p>
+          {n.url && n.url !== '/' && <p className="text-xs text-bolly-500 mt-1 font-medium"><span className="lg:hidden">Tocca per aprire</span><span className="hidden lg:inline">Apri</span> →</p>}
+        </div>
+        {n.created_at && <span className="hidden lg:block text-xs text-gray-500 mt-1 shrink-0">{formatData(n.created_at)}</span>}
+        {n.id && <button onClick={(e) => handleDeleteNotifica(e, n.id)} aria-label="Elimina notifica" className="p-1 rounded-lg hover:bg-black/10 shrink-0"><X size={16} className="text-gray-400" aria-hidden="true" /></button>}
+      </div>
+    </Card>
+  )
 
   return (
     <div className="space-y-6">
@@ -3163,25 +3183,20 @@ function Notifiche({ contratti, bollette, dbNotifiche = [], onNotificheLette }) 
           ]}
         />
       </div>
-      {tutteNotifiche.length === 0 ? (
+      {avvisi.length + scadenzeNotifiche.length === 0 ? (
         <div className="text-center py-12"><Bell size={40} className="text-gray-300 mx-auto mb-3" aria-hidden="true" /><p className="text-gray-400">Nessuna notifica</p></div>
       ) : (
-        <div className="space-y-2">
-          {tutteNotifiche.map((n, i) => (
-            <Card key={n.id || `scad-${i}`} className={`p-4 ${cfg[n.tipo] || cfg.promemoria} ${n.url ? 'cursor-pointer active:scale-[0.98] transition-transform' : ''} ${n.letta === false ? 'ring-2 ring-bolly-300' : ''}`}
-              onClick={n.url ? () => handleNotificaClick(n) : undefined}>
-              <div className="flex items-start gap-3">
-                {n.tipo === 'broadcast' ? <MessageCircle size={20} className="mt-0.5" aria-hidden="true" /> : <AlertTriangle size={20} className="mt-0.5" aria-hidden="true" />}
-                <div className="flex-1">
-                  {n.letta === false && <span className="sr-only">Non letta. </span>}
-                  <p className="font-medium text-gray-900">{n.titolo}</p>
-                  <p className="text-sm text-gray-600 mt-0.5">{n.desc}</p>
-                  {n.url && n.url !== '/' && <p className="text-xs text-bolly-500 mt-1 font-medium">Tocca per aprire →</p>}
-                </div>
-                {n.id && <button onClick={(e) => handleDeleteNotifica(e, n.id)} aria-label="Elimina notifica" className="p-1 rounded-lg hover:bg-black/10 shrink-0"><X size={16} className="text-gray-400" aria-hidden="true" /></button>}
-              </div>
-            </Card>
-          ))}
+        <div className="flex flex-col gap-2 lg:grid lg:grid-cols-2 lg:gap-6 lg:items-start">
+          <section className="contents lg:block lg:space-y-2 lg:order-2">
+            <h2 className="hidden lg:block font-semibold text-gray-900">Avvisi e novità</h2>
+            {avvisi.map(scheda)}
+            {avvisi.length === 0 && <p className="hidden lg:block text-sm text-gray-500">Nessun avviso</p>}
+          </section>
+          <section className="contents lg:block lg:space-y-2">
+            <h2 className="hidden lg:block font-semibold text-gray-900">Scadenze</h2>
+            {scadenzeNotifiche.map(scheda)}
+            {scadenzeNotifiche.length === 0 && <p className="hidden lg:block text-sm text-gray-500">Nessuna scadenza nei prossimi 7 giorni</p>}
+          </section>
         </div>
       )}
     </div>
@@ -3767,7 +3782,7 @@ function ListaSpese({ spese, onBack, onDelete }) {
       const label = d.toLocaleDateString('it-IT', { month: 'long', year: 'numeric' })
       if (!mappa[key]) mappa[key] = { label, items: [], totale: 0 }
       mappa[key].items.push(s)
-      mappa[key].totale += Number(s.importo)
+      if (s.tipo !== 'entrata') mappa[key].totale += Number(s.importo)
     })
     return Object.entries(mappa).sort((a, b) => b[0].localeCompare(a[0]))
   }, [spese])
@@ -3785,8 +3800,8 @@ function ListaSpese({ spese, onBack, onDelete }) {
           descrizione="Cronologia completa di spese ed entrate registrate giorno per giorno. Qui non vedi le bollette: quelle stanno nei contratti."
           cose={[
             "Lista ordinata per mese, dalla più recente",
-            "Scorri a sinistra una voce per modificarla o eliminarla",
-            "Aggiungi nuove voci dal + nella barra in basso"
+            "Premi il cestino per eliminare una voce",
+            "Aggiungi nuove voci con il pulsante Aggiungi"
           ]}
         />
       </div>
@@ -3802,7 +3817,7 @@ function ListaSpese({ spese, onBack, onDelete }) {
         <div key={key}>
           <div className="flex items-center justify-between mb-2">
             <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide">{label}</h2>
-            <span className="text-sm font-bold text-gray-700">{formatEuro(totale)}</span>
+            <span className="text-sm font-bold text-gray-700">Spese {formatEuro(totale)}</span>
           </div>
           <Card className="divide-y divide-gray-50">
             {items.map(s => {
@@ -3898,7 +3913,7 @@ function Calendario({ bollette, contratti, spese, onSelectContratto, onAggiungiS
   const oggi = new Date()
   const [meseCorrente, setMeseCorrente] = useState(oggi.getMonth())
   const [annoCorrente, setAnnoCorrente] = useState(oggi.getFullYear())
-  const [giornoSelezionato, setGiornoSelezionato] = useState(null)
+  const [giornoSelezionato, setGiornoSelezionato] = useState(() => window.matchMedia('(min-width: 1024px)').matches ? oggi.getDate() : null) // da computer il dettaglio sta a lato: si parte da oggi
   const [previsioneEspansa, setPrevisioneEspansa] = useState(null)
 
   const mesePrecedente = () => {
@@ -4139,8 +4154,8 @@ function Calendario({ bollette, contratti, spese, onSelectContratto, onAggiungiS
   }, [bollette, contratti])
 
   return (
-    <div className="space-y-4 pb-4">
-      <div className="flex items-center justify-between">
+    <div className="flex flex-col gap-4 pb-4 lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[auto_auto_auto_1fr] lg:items-start">
+      <div className="flex items-center justify-between lg:col-span-2 lg:justify-start lg:gap-3">
         <button onClick={mesePrecedente} aria-label="Mese precedente" className="p-2 rounded-xl hover:bg-gray-100"><ChevronLeft size={20} className="text-gray-500" aria-hidden="true" /></button>
         <div className="flex items-center gap-1.5">
           <h1 className="text-lg font-bold text-gray-900">{MESI[meseCorrente]} {annoCorrente}</h1>
@@ -4148,18 +4163,19 @@ function Calendario({ bollette, contratti, spese, onSelectContratto, onAggiungiS
             titolo="Calendario"
             descrizione="Vista mese a colpo d'occhio: bollette, spese giornaliere e proiezioni di quelle ricorrenti."
             cose={[
-              "Pallino verde: bolletta domiciliata (RID, addebito automatico)",
-              "Pallino viola: bolletta da pagare manualmente",
-              "Pallino grigio: spesa o entrata registrata quel giorno",
-              "Pallino sfumato: proiezione di una bolletta ricorrente in arrivo",
-              "Tocca un giorno per vedere il dettaglio",
-              "Scorri sotto per il riepilogo del mese con grafico utenze"
+              "Verde: bolletta domiciliata (RID, addebito automatico)",
+              "Giallo: bolletta da pagare manualmente",
+              "Grigio: bolletta ricorrente prevista, non ancora arrivata",
+              "Viola: spesa o entrata registrata quel giorno",
+              "Scegli un giorno per vedere il dettaglio",
+              "Trovi anche il riepilogo del mese con il grafico delle utenze"
             ]}
           />
         </div>
         <button onClick={meseSuccessivo} aria-label="Mese successivo" className="p-2 rounded-xl hover:bg-gray-100"><ChevronRight size={20} className="text-gray-500" aria-hidden="true" /></button>
       </div>
 
+      <div className="contents lg:block lg:space-y-4 lg:col-span-2 xl:col-span-1">
       <Card className="p-3">
         <div className="grid grid-cols-7 mb-2">
           {GIORNI_SETT.map((g, i) => (
@@ -4180,6 +4196,13 @@ function Calendario({ bollette, contratti, spese, onSelectContratto, onAggiungiS
               numBolGiorno ? `${numBolGiorno} ${numBolGiorno === 1 ? 'bolletta' : 'bollette'}` : null,
               numSpeseGiorno ? `${numSpeseGiorno} ${numSpeseGiorno === 1 ? 'spesa' : 'spese'}` : null,
             ].filter(Boolean).join(', ')
+            // Da computer le caselle mostrano nome e importo al posto dei pallini
+            const voci = c.corrente ? [
+              ...(dots || []).map(b => ({ nome: b.contratto?.fornitore || b.descrizione_libera || 'Bolletta', importo: b.importo, colore: b.proiezione ? 'bg-gray-100 text-gray-600' : isDomiciliata(b) ? 'bg-bolly-50 text-bolly-700' : 'bg-amber-100 text-amber-800' })),
+              ...(spesePerGiorno[c.giorno] || []).map(x => x.tipo === 'entrata'
+                ? { nome: x.descrizione || getCategoriaEntrata(x.categoria).label, importo: x.importo, segno: '+', colore: 'bg-green-50 text-green-700' }
+                : { nome: x.descrizione || getCategoriaSpesa(x.categoria).label, importo: x.importo, colore: 'bg-social-50 text-social-700' }),
+            ] : []
             const ariaLabel = `${c.giorno} ${MESI[meseCorrente].toLowerCase()}${isOggi(c.giorno) ? ', oggi' : ''}${dettagliLabel ? ', ' + dettagliLabel : ''}`
             return (
               <button key={i}
@@ -4187,18 +4210,27 @@ function Calendario({ bollette, contratti, spese, onSelectContratto, onAggiungiS
                 disabled={!c.corrente}
                 aria-label={c.corrente ? ariaLabel : undefined}
                 aria-pressed={c.corrente ? selezionato : undefined}
-                className={`flex flex-col items-center py-1.5 rounded-lg transition-colors ${selezionato ? 'bg-bolly-50' : ''} ${c.corrente ? 'cursor-pointer hover:bg-gray-50' : 'cursor-default'}`}
+                className={`flex flex-col items-center py-1.5 rounded-lg transition-colors lg:min-w-0 lg:min-h-[96px] lg:items-stretch lg:p-1 lg:rounded-none lg:border-t lg:border-gray-100 ${selezionato ? 'bg-bolly-50' : ''} ${c.corrente ? 'cursor-pointer hover:bg-gray-50' : 'cursor-default'}`}
               >
                 <span className={`text-sm w-7 h-7 flex items-center justify-center rounded-full ${
                   !c.corrente ? 'text-gray-300' :
                   isOggi(c.giorno) ? 'bg-bolly-500 text-white font-medium' :
                   'text-gray-700'
                 }`}>{c.giorno}</span>
-                <div className="flex gap-0.5 mt-1 h-1.5" aria-hidden="true">
+                <div className="flex gap-0.5 mt-1 h-1.5 lg:hidden" aria-hidden="true">
                   {hasDomiciliata && <span className="w-1.5 h-1.5 rounded-full bg-bolly-500" />}
                   {hasManuale && <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />}
                   {hasProiezione && <span className="w-1.5 h-1.5 rounded-full bg-gray-300" />}
                   {hasSpese && <span className="w-1.5 h-1.5 rounded-full bg-social-400" />}
+                </div>
+                <div className="hidden lg:block space-y-0.5 mt-0.5 text-left text-xs" aria-hidden="true">
+                  {voci.slice(0, voci.length > 2 ? 1 : 2).map((v, k) => (
+                    <div key={k} className={`px-1 py-0.5 rounded ${v.colore}`}>
+                      <p className="truncate leading-tight">{v.nome}</p>
+                      {v.importo ? <p className="truncate leading-tight font-semibold">{v.segno}{formatEuro(v.importo)}</p> : null}
+                    </div>
+                  ))}
+                  {voci.length > 2 && <p className="px-1 text-gray-500">altre {voci.length - 1}</p>}
                 </div>
               </button>
             )
@@ -4211,8 +4243,11 @@ function Calendario({ bollette, contratti, spese, onSelectContratto, onAggiungiS
         <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-400" aria-hidden="true" /><span className="text-xs text-gray-500">Manuale</span></div>
         <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-gray-300" aria-hidden="true" /><span className="text-xs text-gray-500">Previsto</span></div>
         <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-social-400" aria-hidden="true" /><span className="text-xs text-gray-500">Spesa</span></div>
+        <div className="hidden lg:flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-green-500" aria-hidden="true" /><span className="text-xs text-gray-500">Entrata</span></div>
+      </div>
       </div>
 
+      <div className="contents lg:block lg:space-y-4 lg:col-start-2 lg:row-start-3 lg:row-span-2 xl:row-start-2 xl:row-span-3">
       {/* Scadenze + spese giorno selezionato */}
       {giornoSelezionato && (
         <Card className="p-4">
@@ -4267,19 +4302,20 @@ function Calendario({ bollette, contratti, spese, onSelectContratto, onAggiungiS
                 </div>
               )}
               {speseGiornoSelezionato.map(s => {
-                const cat = getCategoriaSpesa(s.categoria)
-                const SpesaIconMap = { ShoppingCart, Car, Gamepad2, Heart, Home, Shirt, UtensilsCrossed, Split, MoreHorizontal }
+                const entrata = s.tipo === 'entrata'
+                const cat = entrata ? getCategoriaEntrata(s.categoria) : getCategoriaSpesa(s.categoria)
+                const SpesaIconMap = { ShoppingCart, Car, Gamepad2, Heart, Home, Shirt, UtensilsCrossed, Split, MoreHorizontal, Banknote, RotateCcw, Gift, Landmark }
                 const Icon = SpesaIconMap[cat.icon] || Package
                 return (
                   <div key={s.id} className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl flex items-center justify-center bg-social-50">
-                      <Icon size={18} className="text-social-600" aria-hidden="true" />
+                    <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${entrata ? 'bg-green-50' : 'bg-social-50'}`}>
+                      <Icon size={18} className={entrata ? 'text-green-600' : 'text-social-600'} aria-hidden="true" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-gray-900 truncate">{s.descrizione || cat.label}</p>
                       <p className="text-xs text-gray-500">{cat.label}</p>
                     </div>
-                    <p className="text-sm font-semibold text-gray-900">{formatEuro(s.importo)}</p>
+                    <p className={`text-sm font-semibold ${entrata ? 'text-green-700' : 'text-gray-900'}`}>{entrata ? '+' : ''}{formatEuro(s.importo)}</p>
                   </div>
                 )
               })}
@@ -4423,16 +4459,18 @@ function Calendario({ bollette, contratti, spese, onSelectContratto, onAggiungiS
         )}
       </Card>
 
+      </div>
+
       {/* Previsione prossimi mesi (spese fisse) — sotto il resoconto mensile */}
       {previsione.maxTot > 0 && (
-        <Card className="p-4">
+        <Card className="p-4 lg:col-start-1">
           <div className="flex items-center gap-1.5 mb-3">
             <h3 className="text-sm font-semibold text-gray-900">Prossimi mesi</h3>
             <span className="text-xs text-gray-400">spese fisse previste</span>
           </div>
           <div className="relative">
             <div className={pianoInfo.isPremium ? '' : 'blur-sm select-none pointer-events-none'} aria-hidden={!pianoInfo.isPremium}>
-              <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 scrollbar-hide">
+              <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 scrollbar-hide lg:gap-0">
                 {previsione.mesi.map((m, i) => {
                   const h = m.totale > 0 ? Math.max(6, Math.round((m.totale / previsione.maxTot) * 88)) : 0
                   const isMaxTenue = !previsione.hasPicco && i === previsione.indiceMax
@@ -4442,7 +4480,7 @@ function Calendario({ bollette, contratti, spese, onSelectContratto, onAggiungiS
                     <button
                       key={i}
                       onClick={() => { if (!sel) track('previsione_mese_aperto', { mese: i + 1 }); setPrevisioneEspansa(sel ? null : i) }}
-                      className={`flex-shrink-0 flex flex-col items-center gap-1 rounded-lg py-1 ${sel ? 'bg-gray-50' : ''}`}
+                      className={`flex-shrink-0 lg:flex-1 lg:!w-auto lg:min-w-0 flex flex-col items-center gap-1 rounded-lg py-1 ${sel ? 'bg-gray-50' : ''}`}
                       style={{ width: 44 }}
                       aria-label={`${MESI[m.mese]} ${m.anno}: ${formatEuro(m.totale)} previsti`}
                     >
@@ -4512,7 +4550,7 @@ function Calendario({ bollette, contratti, spese, onSelectContratto, onAggiungiS
       )}
 
       {/* Riepilogo annuale */}
-      <Card className="p-4">
+      <Card className="p-4 lg:col-start-1">
         <h3 className="text-sm font-semibold text-gray-900 mb-3">Riepilogo {annoCorrente}</h3>
         {(() => {
           const bolAnno = bollette.filter(b => {
@@ -4557,7 +4595,7 @@ function Calendario({ bollette, contratti, spese, onSelectContratto, onAggiungiS
                 )}
               </div>
               {catAnnoSorted.length > 0 && (
-                <div className="space-y-2 pt-3 border-t border-gray-100">
+                <div className="space-y-2 pt-3 border-t border-gray-100 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-x-8 lg:gap-y-2">
                   {catAnnoSorted.map(({ catId, tot, cat }) => {
                     const perc = totaleAnno > 0 ? (tot / totaleAnno) * 100 : 0
                     const IconComp = IconMap[cat.icon] || Package
@@ -8208,6 +8246,12 @@ function BolletteOrfane({ bollette, contratti, onBack, onUpdateBolletta, onDelet
   )
 }
 
+// Larghezza da computer: qui le schermate larghe e quelle medie, tutto il resto (i moduli) resta in colonna stretta
+const LARGHEZZA_COMPUTER = Object.fromEntries([
+  ...['dashboard', 'bollette', 'calendario', 'notifiche', 'dettaglio'].map(x => [x, 'lg:max-w-5xl']),
+  ...['menu', 'aggiungi', 'amici', 'salvadanai', 'dettaglio-salvadanaio', 'traguardi', 'spese-lista', 'bollette-orfane', 'splits-ricevuti', 'dettaglio-split', 'arrivo-bollette', 'termini'].map(x => [x, 'lg:max-w-2xl']),
+])
+
 export default function App() {
   const [showVideoSplash, setShowVideoSplash] = useState(true)
   const [session, setSession] = useState(null)
@@ -8782,7 +8826,7 @@ export default function App() {
     <div className="h-[100dvh] overflow-hidden bg-[#f0f7f6] lg:bg-bolly-50 flex flex-col lg:flex-row max-w-[430px] lg:max-w-none mx-auto" style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='260' viewBox='0 0 220 260'%3E%3Cg fill='none' stroke='%23b8d5cf' stroke-width='1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg transform='translate(15,12) rotate(15,5,7)'%3E%3Cpolyline points='7,0 3,7 7,7 4,15'/%3E%3C/g%3E%3Cg transform='translate(55,5) rotate(-20,6,6)'%3E%3Crect x='0' y='1' width='13' height='10' rx='1.5'/%3E%3Cpolyline points='0,1 6.5,7 13,1'/%3E%3C/g%3E%3Cg transform='translate(110,18) rotate(25,5,8)'%3E%3Cpath d='M5 1 C5 1 0 7 0 10 C0 13 2.5 15 5 15 C7.5 15 10 13 10 10 C10 7 5 1 5 1 Z'/%3E%3C/g%3E%3Cg transform='translate(165,8) rotate(-10,6,7)'%3E%3Ccircle cx='6' cy='7' r='6.5'/%3E%3Cline x1='6' y1='7' x2='6' y2='3'/%3E%3Cline x1='6' y1='7' x2='9' y2='9'/%3E%3C/g%3E%3Cg transform='translate(200,50) rotate(30,5,7)'%3E%3Cpath d='M5 0 L0 2.5 L0 7 C0 10.5 5 13 5 13 C5 13 10 10.5 10 7 L10 2.5 Z'/%3E%3Cpolyline points='3,7 4.5,9 7,5'/%3E%3C/g%3E%3Cg transform='translate(30,52) rotate(-15,5,7)'%3E%3Cpath d='M0 7 L5 2 L10 7'/%3E%3Crect x='1.5' y='7' width='7' height='6' rx='0.5'/%3E%3Crect x='3.5' y='9' width='3' height='4'/%3E%3C/g%3E%3Cg transform='translate(82,42) rotate(40,6,7)'%3E%3Cpath d='M11 2 C9 0 6 0 4 2 C2 4 2 8 4 10 C6 12 9 12 11 10'/%3E%3Cline x1='1' y1='5' x2='8' y2='5'/%3E%3Cline x1='1' y1='8' x2='8' y2='8'/%3E%3C/g%3E%3Cg transform='translate(140,45) rotate(-35,5,7)'%3E%3Cpath d='M2 10 C2 10 1 6 1 4 C1 1.5 3 0 5 0 C7 0 9 1.5 9 4 C9 6 8 10 8 10'/%3E%3Cline x1='1.5' y1='10' x2='8.5' y2='10'/%3E%3Cpath d='M4 11 C4 12 4.5 13 5 13 C5.5 13 6 12 6 11'/%3E%3C/g%3E%3Cg transform='translate(8,100) rotate(10,5,7)'%3E%3Cpath d='M5 14 C1.5 11 0.5 8 2.5 4 C3.5 2 5 1 5 0 C5 1 7 2 7.5 4 C9.5 8 8.5 11 5 14 Z'/%3E%3Cpath d='M5 14 C3.5 12 3 10 4.5 8 C5 7.5 5.5 8 5.5 8 C6.5 10 6.5 12 5 14 Z'/%3E%3C/g%3E%3Cg transform='translate(55,95) rotate(-25,7,5)'%3E%3Crect x='0' y='0' width='14' height='10' rx='1.5'/%3E%3Cline x1='0' y1='3.5' x2='14' y2='3.5'/%3E%3Crect x='2' y='6' width='4' height='2' rx='0.5' fill='%23b8d5cf'/%3E%3C/g%3E%3Cg transform='translate(115,88) rotate(20,6,7)'%3E%3Crect x='0' y='2' width='12' height='11' rx='1.5'/%3E%3Cline x1='0' y1='5.5' x2='12' y2='5.5'/%3E%3Cline x1='3' y1='0' x2='3' y2='3.5'/%3E%3Cline x1='9' y1='0' x2='9' y2='3.5'/%3E%3Ccircle cx='4' cy='9' r='0.8' fill='%23b8d5cf'/%3E%3Ccircle cx='8' cy='9' r='0.8' fill='%23b8d5cf'/%3E%3C/g%3E%3Cg transform='translate(170,90) rotate(-40,5,8)'%3E%3Crect x='0.5' y='0' width='9' height='15' rx='2'/%3E%3Cline x1='3.5' y1='12' x2='6.5' y2='12'/%3E%3C/g%3E%3Cg transform='translate(25,150) rotate(5,6,6)'%3E%3Cpath d='M0 4 C3 0 9 0 12 4'/%3E%3Cpath d='M2 6.5 C4 3.5 8 3.5 10 6.5'/%3E%3Cpath d='M4 9 C5 7.5 7 7.5 8 9'/%3E%3Ccircle cx='6' cy='11' r='1' fill='%23b8d5cf'/%3E%3C/g%3E%3Cg transform='translate(75,148) rotate(-30,5,7)'%3E%3Crect x='0' y='0' width='11' height='14' rx='1.5'/%3E%3Cpolyline points='2,3.5 3.5,5.5 6,2.5'/%3E%3Cline x1='7' y1='4' x2='9' y2='4'/%3E%3Cpolyline points='2,8 3.5,10 6,7'/%3E%3Cline x1='7' y1='9' x2='9' y2='9'/%3E%3C/g%3E%3Cg transform='translate(130,145) rotate(35,5,6)'%3E%3Cpath d='M1 5 C1 2.5 3 0.5 5.5 0.5 L8 0.5'/%3E%3Cpolyline points='7,0 9,1.5 7,3'/%3E%3Cpath d='M10 5.5 C10 8 8 10 5.5 10 L3 10'/%3E%3Cpolyline points='4,9 2,10.5 4,12'/%3E%3C/g%3E%3Cg transform='translate(180,142) rotate(-8,6,7)'%3E%3Ccircle cx='4.5' cy='5.5' r='4.5'/%3E%3Ccircle cx='7.5' cy='8.5' r='4.5'/%3E%3Cline x1='7' y1='7' x2='7' y2='10.5'/%3E%3Cline x1='5.5' y1='8.5' x2='8.5' y2='8.5'/%3E%3C/g%3E%3Cg transform='translate(45,198) rotate(22,5,7)'%3E%3Cellipse cx='5' cy='8' rx='5' ry='4.5'/%3E%3Crect x='3' y='2.5' width='4' height='2' rx='0.5'/%3E%3Cline x1='8' y1='11' x2='9' y2='14'/%3E%3Cline x1='2' y1='11' x2='1' y2='14'/%3E%3C/g%3E%3Cg transform='translate(105,200) rotate(-18,5,8)'%3E%3Crect x='0' y='1' width='11' height='14' rx='1.5'/%3E%3Cline x1='3' y1='5' x2='8' y2='5'/%3E%3Cline x1='3' y1='8' x2='8' y2='8'/%3E%3Cline x1='3' y1='11' x2='6' y2='11'/%3E%3C/g%3E%3Cg transform='translate(160,200) rotate(12,5,7)'%3E%3Crect x='1' y='6' width='9' height='7' rx='1'/%3E%3Cpath d='M3 6 L3 3.5 C3 1.5 4 0 5.5 0 C7 0 8 1.5 8 3.5 L8 6'/%3E%3Ccircle cx='5.5' cy='9.5' r='1' fill='%23b8d5cf'/%3E%3C/g%3E%3Cg transform='translate(3,240) rotate(-5,6,7)'%3E%3Cline x1='0' y1='14' x2='12' y2='14'/%3E%3Cline x1='0' y1='0' x2='0' y2='14'/%3E%3Crect x='2' y='8' width='2.5' height='6' fill='%23b8d5cf'/%3E%3Crect x='5.5' y='4' width='2.5' height='10' fill='%23b8d5cf'/%3E%3Crect x='9' y='1.5' width='2.5' height='12.5' fill='%23b8d5cf'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E\")", backgroundRepeat: 'repeat', backgroundSize: '220px 260px' }}>
       <MenuComputer screen={screen} onVai={setScreen} onInbox={apriInbox} onNotifiche={apriNotifiche} nuoveBollette={showBadgeInbox} notifiche={notificheCount} />
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 pt-6 pb-6 safe-top">
-        <div className={`contents lg:block lg:mx-auto lg:pt-6 ${['dashboard', 'bollette'].includes(screen) ? 'lg:max-w-5xl' : 'lg:max-w-[430px]'}`}>{renderScreen()}</div>
+        <div className={`contents lg:block lg:mx-auto lg:pt-6 ${LARGHEZZA_COMPUTER[screen] || 'lg:max-w-[430px]'}`}>{renderScreen()}</div>
       </div>
 
       {/* Paywall overlay */}
